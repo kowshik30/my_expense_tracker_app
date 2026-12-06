@@ -1,3 +1,5 @@
+import '../../../core/services/finance_tools.dart';
+import 'planning_extensions.dart';
 import '../../../core/localization/strings.dart';
 
 import 'package:flutter/material.dart';
@@ -6,7 +8,6 @@ import 'package:uuid/uuid.dart';
 import '../../../shared/models/models.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/widgets/common.dart';
-import '../../expenses/presentation/entry_form.dart';
 
 class DetailedBudgetsPage extends StatelessWidget {
   const DetailedBudgetsPage({super.key});
@@ -435,296 +436,14 @@ class GoalsPage extends StatelessWidget {
 
 class RecurringPage extends StatelessWidget {
   const RecurringPage({super.key});
-  Future<void> edit(BuildContext context, Map<String, dynamic>? item) async {
-    final store = LedgerScope.of(context).store;
-    final r = await fieldsDialog(
-      context,
-      'Recurring payment',
-      {
-        'name': 'Subscription / merchant',
-        'amount': 'Amount ₹',
-        'frequency': 'Frequency: monthly / annual / weekly',
-        'next': 'Next payment YYYY-MM-DD',
-      },
-      initial: {
-        'name': item?['name'] as String? ?? '',
-        'amount': item == null ? '' : moneyInput(item['amount'] as int),
-        'frequency': item?['frequency'] as String? ?? 'monthly',
-        'next':
-            item?['next'] as String? ??
-            dayKey(indiaNow().add(const Duration(days: 30))),
-      },
-    );
-    if (r == null) return;
-    if (r['name']!.isEmpty ||
-        !['monthly', 'annual', 'weekly'].contains(r['frequency']) ||
-        DateTime.tryParse(r['next']!) == null) {
-      throw const FormatException(
-        'Enter a name, valid frequency, and YYYY-MM-DD date',
-      );
-    }
-    await store.put('recurring', item?['id'] as String? ?? const Uuid().v4(), {
-      ...?(item),
-      'name': r['name'],
-      'amount': parseMoney(r['amount']!),
-      'frequency': r['frequency'],
-      'next': r['next'],
-      'status': item?['status'] ?? 'active',
-    });
-    if (context.mounted) {
-      await LedgerScope.of(context).notifications.refreshReminders(store);
-    }
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final store = LedgerScope.of(context).store;
-    final items = store.list('recurring');
-    final active = items.where((e) => e['status'] == 'active');
-    final annual = active.fold<int>(
-      0,
-      (s, e) =>
-          s +
-          (e['amount'] as int) *
-              (e['frequency'] == 'annual'
-                  ? 1
-                  : e['frequency'] == 'weekly'
-                  ? 52
-                  : 12),
-    );
-    final suggestions = <String, List<Entry>>{};
-    for (final e in store.entries.where(
-      (e) => e.confirmed && e.type == 'expense' && e.merchant.isNotEmpty,
-    )) {
-      (suggestions[e.merchant] ??= []).add(e);
-    }
-    return PageBody(
-      title: 'Subscriptions & recurring',
-      actions: [
-        IconButton(
-          tooltip: 'Add recurring payment',
-          onPressed: () => perform(context, () => edit(context, null)),
-          icon: const Icon(Icons.add),
-        ),
-      ],
-      children: [
-        Metric('Monthly recurring cost', Money.formatPaise(annual ~/ 12)),
-        Metric('Annual recurring cost', Money.formatPaise(annual)),
-        AppText(
-          'Subscription mattum ${Money.formatPaise(annual ~/ 12)} pogudhu. Ellathayum use panriya?',
-        ),
-        const AppText(
-          'Renewal reminders never create a paid expense automatically.',
-        ),
-        for (final r in items)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  ListTile(
-                    title: AppText(
-                      '${r['name']} · ${Money.formatPaise(r['amount'] as int)}',
-                    ),
-                    subtitle: AppText(
-                      '${r['frequency']} · ${r['status']} · next ${r['next']}',
-                    ),
-                    onTap: () => perform(context, () => edit(context, r)),
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final status in ['active', 'paused', 'cancelled'])
-                        ChoiceChip(
-                          label: AppText(status),
-                          selected: r['status'] == status,
-                          onSelected: (_) => perform(context, () async {
-                            await store.put('recurring', r['id'] as String, {
-                              ...r,
-                              'status': status,
-                            });
-                            if (context.mounted) {
-                              await LedgerScope.of(context).notifications
-                                  .refreshReminders(store);
-                            }
-                          }),
-                        ),
-                      TextButton(
-                        onPressed: () => perform(context, () async {
-                          final paid = await openPage<bool>(
-                            context,
-                            EntryForm(
-                              entry: Entry(
-                                amount: r['amount'] as int,
-                                merchant: r['name'] as String,
-                                category: store.suggest(r['name'] as String),
-                                recurring: true,
-                              ),
-                            ),
-                          );
-                          if (paid != true) return;
-                          final previous = DateTime.parse(r['next'] as String);
-                          var next = previous;
-                          do {
-                            if (r['frequency'] == 'weekly') {
-                              next = next.add(const Duration(days: 7));
-                            } else {
-                              final months = r['frequency'] == 'annual'
-                                  ? 12
-                                  : 1;
-                              final first = DateTime(
-                                next.year,
-                                next.month + months,
-                              );
-                              final last = daysInMonth(first);
-                              next = DateTime(
-                                first.year,
-                                first.month,
-                                previous.day.clamp(1, last),
-                              );
-                            }
-                          } while (!next.isAfter(indiaNow()));
-                          await store.put('recurring', r['id'] as String, {
-                            ...r,
-                            'next': dayKey(next),
-                          });
-                          if (context.mounted) {
-                            await LedgerScope.of(context).notifications
-                                .refreshReminders(store);
-                          }
-                        }),
-                        child: const AppText('Confirm payment'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        if (items.isEmpty)
-          empty('Add a subscription or bill to get a reminder before renewal.'),
-        for (final s in suggestions.entries.where(
-          (e) => e.value.length >= 2 && !items.any((r) => r['name'] == e.key),
-        ))
-          ListTile(
-            leading: const Icon(Icons.auto_awesome),
-            title: AppText('Possible recurring merchant: ${s.key}'),
-            subtitle: const AppText(
-              'Suggestion based on repeated recorded payments; review before adding.',
-            ),
-            onTap: () => perform(
-              context,
-              () => edit(context, {
-                'name': s.key,
-                'amount': s.value.last.amount,
-                'frequency': 'monthly',
-                'next': dayKey(indiaNow().add(const Duration(days: 30))),
-                'status': 'active',
-              }),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const ExtendedRecurringPage();
 }
 
 class ToolsPage extends StatelessWidget {
   const ToolsPage({super.key});
   @override
-  Widget build(BuildContext context) {
-    final store = LedgerScope.of(context).store;
-    final stats = store.stats();
-    return PageBody(
-      title: 'Purchase tools',
-      children: [
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.calculate_outlined),
-            title: const AppText('Can I afford it?'),
-            subtitle: const AppText(
-              'See the effect on daily and monthly budgets.',
-            ),
-            onTap: () => perform(context, () async {
-              final r = await fieldsDialog(context, 'Purchase affordability', {
-                'amount': 'Proposed purchase ₹',
-              });
-              if (r == null) return;
-              final amount = parseMoney(r['amount']!);
-              if (!context.mounted) return;
-              await showDialog<void>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: const AppText('Budget impact'),
-                  content: AppText(
-                    'Daily remaining: ${Money.formatPaise(store.budgets.dayLimit(stats.now) - stats.todaySpent - amount)}\nMonthly remaining: ${Money.formatPaise(stats.remaining - amount)}\n${amount > stats.remaining ? 'This exceeds the remaining monthly budget.' : 'Consider your essential bills and savings commitments too.'}',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const AppText('Done'),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.hourglass_empty),
-            title: const AppText('24-hour purchase cooldown'),
-            subtitle: const AppText(
-              'Give a non-essential purchase one day of thought.',
-            ),
-            onTap: () => perform(context, () async {
-              final r = await fieldsDialog(context, 'Planned purchase', {
-                'name': 'What would you like to buy?',
-                'amount': 'Amount ₹',
-              });
-              if (r == null) return;
-              if (r['name']!.isEmpty) {
-                throw const FormatException('Enter the planned purchase');
-              }
-              await store.put('cooldowns', const Uuid().v4(), {
-                'name': r['name'],
-                'amount': parseMoney(r['amount']!),
-                'due': indiaNow()
-                    .add(const Duration(hours: 24))
-                    .toIso8601String(),
-                'status': 'waiting',
-              });
-              if (context.mounted) {
-                await LedgerScope.of(context).notifications
-                    .refreshReminders(store);
-              }
-            }),
-          ),
-        ),
-        for (final c in store.list('cooldowns'))
-          Card(
-            child: ListTile(
-              title: AppText(
-                '${c['name']} · ${Money.formatPaise(c['amount'] as int)}',
-              ),
-              subtitle: AppText('Review after ${c['due']} · ${c['status']}'),
-              trailing: PopupMenuButton<String>(
-                onSelected: (v) => perform(
-                  context,
-                  () => store.put('cooldowns', c['id'] as String, {
-                    ...c,
-                    'status': v,
-                  }),
-                ),
-                itemBuilder: (_) => [
-                  for (final s in ['waiting', 'skipped', 'purchased'])
-                    PopupMenuItem(value: s, child: AppText(s)),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const PurchaseToolsHub();
 }
 
 class ChallengesPage extends StatelessWidget {
@@ -993,6 +712,34 @@ class BudgetsPage extends StatelessWidget {
           stats.todaySpent,
           Icons.wb_sunny_outlined,
         ),
+        featureLink(
+          context,
+          'Smart Daily Budget',
+          'Configured and adaptive limits',
+          Icons.auto_graph,
+          const SmartBudgetPage(),
+        ),
+        featureLink(
+          context,
+          'Should I Buy This?',
+          'Compare a planned purchase',
+          Icons.shopping_bag_outlined,
+          const AffordabilityPage(),
+        ),
+        featureLink(
+          context,
+          'Recurring Expenses',
+          'Subscriptions, essential bills & EMI',
+          Icons.repeat,
+          const RecurringPage(),
+        ),
+        featureLink(
+          context,
+          'Wishlist',
+          'Purchase cooldowns & avoided spending',
+          Icons.favorite_border,
+          const WishlistPage(),
+        ),
         const SizedBox(height: 6),
         Card(
           child: Column(
@@ -1041,7 +788,7 @@ class BudgetsPage extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Recommended daily spending: ${Money.formatPaise(stats.recommended)}',
+          'Recommended daily spending: ${Money.formatPaise(SmartBudget(store).recommended)}',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall,
         ),

@@ -85,7 +85,17 @@ class _EntryFormState extends State<EntryForm> {
     setState(() => saving = true);
     await perform(context, () async {
       final store = LedgerScope.of(context).store;
-      entry.amount = parseMoney(controllers['amount']!.text);
+      final nextAmount = parseMoney(controllers['amount']!.text);
+      if (widget.entry != null &&
+          nextAmount != widget.entry!.amount &&
+          store
+              .list('splits')
+              .any((s) => s['entryId'] == entry.id && s['deleted'] != true)) {
+        throw const FormatException(
+          'Use Edit split in Split Expenses to change this bill’s shares',
+        );
+      }
+      entry.amount = nextAmount;
       entry.merchant = controllers['merchant']!.text.trim();
       entry.description = controllers['description']!.text.trim();
       entry.subcategory = controllers['subcategory']!.text.trim();

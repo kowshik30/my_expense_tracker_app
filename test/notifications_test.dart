@@ -8,6 +8,7 @@ import 'package:my_expense_tracker/core/services/notifications.dart';
 
 class CapturingNotifications extends NotificationService {
   final messages = <String>[];
+  final payloads = <String?>[];
   bool allowed = true;
   @override
   Future<bool> permissionGranted() async => allowed;
@@ -24,6 +25,7 @@ class CapturingNotifications extends NotificationService {
     bool approval = false,
   }) async {
     messages.add(body);
+    payloads.add(payload);
   }
 }
 
@@ -39,6 +41,39 @@ void main() {
     service = CapturingNotifications();
   });
   tearDown(() => store.dispose());
+  test(
+    'a zero adaptive allowance still warns for each newly confirmed expense',
+    () async {
+      final date = DateTime(2026, 12, 6, 12);
+      await store.updateSettings({
+        'adaptiveBudget': true,
+        'monthlyBudgetAlerts': false,
+      });
+      final first = Entry(id: 'exhaust-budget', amount: 2000000, date: date);
+      await store.save(first);
+      await service.checkBudgets(store, at: date, expense: first);
+      final second = Entry(id: 'over-zero', amount: 100, date: date);
+      await store.save(second);
+      await service.checkBudgets(store, at: date, expense: second);
+      expect(service.messages.length, 2);
+      await service.checkBudgets(store, at: date);
+      expect(service.messages.length, 2);
+    },
+  );
+  test(
+    'budget notification taps open the dashboard including legacy alerts',
+    () async {
+      final date = DateTime(2026, 12, 6, 12);
+      await store.save(Entry(amount: 75000, date: date));
+      await service.checkBudgets(store, at: date);
+      expect(service.payloads, ['home']);
+      expect(notificationDestination(service.payloads.single), '/');
+      expect(notificationDestination(null), '/');
+      expect(notificationDestination('entry:sms:1'), '/approvals');
+      expect(notificationDestination('reports'), '/reports');
+      expect(notificationDestination('subscriptions'), '/subscriptions');
+    },
+  );
   test(
     'Android payment alerts use the expanded native category notification',
     () async {

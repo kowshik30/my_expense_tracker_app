@@ -79,4 +79,38 @@ void main() {
     expect(store.entries.single.reference, 'SYN123456');
     expect(store.exportJson(), isNot(contains('INR 350.50 debited')));
   });
+  test('automatic inbox scanning detects both debits and credits', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SmsService.channel, (call) async {
+          if (call.method != 'readSms') return null;
+          return [
+            for (final (id, body) in [
+              ('debit-dr', 'A/c XX1234 Dr Rs:350.50 at SHOP UPI Ref 123456'),
+              ('credit-cr', 'A/c XX1234 Cr INR.1,250.00 from TEST UTR 654321'),
+            ])
+              {
+                'id': id,
+                'sender': 'TESTBANK',
+                'body': body,
+                'date': DateTime.now().millisecondsSinceEpoch,
+              },
+          ];
+        });
+    await store.updateSettings({'smsEnabled': true});
+    var alerts = 0;
+    store.onDetected = (_) async {
+      alerts++;
+    };
+    expect(await SmsService.scan(store, automatic: true), 2);
+    expect(
+      store.entries.map((e) => e.type),
+      containsAll(['expense', 'income']),
+    );
+    expect(store.entries.every((e) => e.status == 'pending'), true);
+    expect(alerts, 2);
+    expect(store.stats().monthlySpent, 0);
+    await SmsService.scan(store, automatic: true);
+    expect(store.entries.length, 2);
+    expect(alerts, 2);
+  });
 }

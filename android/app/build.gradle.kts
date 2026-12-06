@@ -53,6 +53,9 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+        }
         release {
             if (signingFile.exists()) signingConfig = signingConfigs.getByName("release")
 

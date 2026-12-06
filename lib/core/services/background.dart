@@ -1,3 +1,5 @@
+import '../../shared/models/models.dart';
+
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -21,13 +23,20 @@ void backgroundDispatcher() {
     try {
       await store.open();
       final smsTask = task == 'selavu.sms';
-      if (smsTask
+      final smartTask = task == 'selavu.smartBudget';
+      if (smartTask
+          ? store.settings['smartBudgetRecommendations'] != true
+          : smsTask
           ? store.settings['smsEnabled'] != true
           : store.settings['background'] != true) {
         return true;
       }
       final notifications = NotificationService();
       await notifications.initialize();
+      if (smartTask) {
+        await notifications.smartBudgetRecommendation(store);
+        return true;
+      }
       store.onDetected = (entry) => notifications.show(
         store,
         entry.id.hashCode.abs() % 100000 + 500,
@@ -63,6 +72,7 @@ void backgroundDispatcher() {
             .invokeMethod<void>('smsScanFinished');
       }
       await notifications.checkBudgets(store);
+      await notifications.smartBudgetRecommendation(store);
       await notifications.summaries(store);
       await notifications.refreshReminders(store);
       return true;
@@ -111,5 +121,28 @@ Future<void> configureSmsBackground(bool enabled) async {
     frequency: const Duration(minutes: 15),
     existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     tag: 'selavu.sms',
+  );
+}
+
+Future<void> configureSmartBudgetBackground(bool enabled) async {
+  if (!Platform.isAndroid) return;
+  await Workmanager().initialize(backgroundDispatcher);
+  if (!enabled) {
+    await Workmanager().cancelByUniqueName('selavu.smartBudget');
+    return;
+  }
+  final now = indiaNow();
+  final next = DateTime(
+    now.year,
+    now.month,
+    now.day,
+    8,
+  ).add(Duration(days: now.hour >= 8 ? 1 : 0));
+  await Workmanager().registerPeriodicTask(
+    'selavu.smartBudget',
+    'selavu.smartBudget',
+    frequency: const Duration(days: 1),
+    initialDelay: next.difference(now),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
   );
 }

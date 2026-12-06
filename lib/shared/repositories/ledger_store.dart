@@ -1,3 +1,5 @@
+import '../../core/services/finance_tools.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -103,6 +105,9 @@ class LedgerStore extends ChangeNotifier {
     entries.clear();
     entries.addAll(list('entries').map(Entry.fromJson));
     budgets = BudgetSettings.fromJson(documents['budgets']?['main'] ?? {});
+    if (documents['budgets']?['main'] == null) {
+      await put('budgets', 'main', budgets.toJson(), queue: false);
+    }
     if (list('categories').isEmpty) {
       for (final category in defaultCategories.entries) {
         await put('categories', category.key, {
@@ -165,6 +170,26 @@ class LedgerStore extends ChangeNotifier {
       await updateSettings({'legacyMigrated': true});
       await db.customStatement('VACUUM');
     }
+    if (settings['featuresVersion'] != 1) {
+      for (final old in list('cooldowns')) {
+        if (documents['wishlist']?.containsKey(old['id']) != true) {
+          await put('wishlist', old['id'] as String, {
+            ...old,
+            'category': 'other',
+            'priority': 'medium',
+            'reason': '',
+            'link': '',
+            'status': old['status'] == 'waiting' ? 'active' : old['status'],
+          });
+        }
+      }
+      await updateSettings({'featuresVersion': 1});
+    }
+    if (documents['dailyBudgets']?.containsKey(dayKey(indiaNow())) != true) {
+      await put('dailyBudgets', dayKey(indiaNow()), {
+        'limit': budgets.dayLimit(indiaNow()),
+      }, queue: false);
+    }
     if (demo && entries.isEmpty) await loadDemo();
   }
 
@@ -186,7 +211,30 @@ class LedgerStore extends ChangeNotifier {
     Map<String, dynamic> value, {
     bool queue = true,
   }) async {
-    final data = {...value, 'id': id};
+    const timed = {
+      'contacts',
+      'splits',
+      'settlements',
+      'wishlist',
+      'avoided',
+      'recurring',
+      'dailyBudgets',
+      'recurringPayments',
+      'noSpend',
+      'categories',
+      'budgets',
+      'goals',
+    };
+    final stamp = DateTime.now().toUtc().toIso8601String();
+    final data = {
+      ...value,
+      'id': id,
+      if (timed.contains(kind))
+        'created':
+            value['created'] ?? documents[kind]?[id]?['created'] ?? stamp,
+      if (timed.contains(kind))
+        'updated': queue ? stamp : value['updated'] ?? stamp,
+    };
     final item = {
       'id': '$kind:$id',
       'kind': kind,
@@ -230,11 +278,24 @@ class LedgerStore extends ChangeNotifier {
         : jsonDecode(await cipher.decrypt(row.read<String>('payload')))
               as Map<String, dynamic>;
     await put('settings', 'main', {...latest, ...value}, queue: false);
+    if (value.containsKey('adaptiveBudget')) await captureDailyBudget();
   });
   Future<void> setBudgets(BudgetSettings value) async {
     await put('budgets', 'main', value.toJson());
     budgets = value;
+    await captureDailyBudget();
     notifyListeners();
+  }
+
+  Future<void> captureDailyBudget() async {
+    final day = dayKey(indiaNow());
+    final effective = SmartBudget(this).effective;
+    if (documents['dailyBudgets']?[day]?['limit'] != effective) {
+      await put('dailyBudgets', day, {
+        'limit': effective,
+        'adaptive': settings['adaptiveBudget'] == true,
+      });
+    }
   }
 
   Future<void> save(Entry entry, {bool fromCloud = false}) async {
@@ -247,6 +308,12 @@ class LedgerStore extends ChangeNotifier {
         !entries.any(
           (existing) => existing.id == entry.id && existing.confirmed,
         );
+    if (entry.taxAmount != null &&
+        (entry.taxAmount! < 0 || entry.taxAmount! > entry.amount)) {
+      throw const FormatException(
+        'Tax must be between zero and the final amount',
+      );
+    }
     entry.account = maskAccount(entry.account);
     if (!fromCloud) entry.updated = DateTime.now().toUtc();
     await put(
@@ -266,13 +333,23 @@ class LedgerStore extends ChangeNotifier {
         'category': entry.category,
       }, queue: false);
     }
+    if (!fromCloud) await captureDailyBudget();
     notifyListeners();
     if (entry.confirmed && !fromCloud) {
       await onConfirmed?.call(entry, newlyConfirmed);
     }
   }
 
-  Future<void> deleteEntry(Entry entry) => save(entry.copy()..deleted = true);
+  Future<void> deleteEntry(Entry entry) async {
+    if (list('splits')
+        .any((r) => r['entryId'] == entry.id && r['deleted'] != true)) {
+      throw StateError(
+        'Delete this bill in Split Expenses to keep its balances and settlements consistent',
+      );
+    }
+    await save(entry.copy()..deleted = true);
+  }
+
   Future<void> approve(Entry entry) async {
     if (entry.status != 'pending' && entry.status != 'later') return;
     if (entry.type == 'refund' &&
@@ -431,7 +508,7 @@ class LedgerStore extends ChangeNotifier {
         parsed['documents'] is! Map) {
       throw const FormatException('Unsupported backup format');
     }
-    const allowed = {
+    final allowed = {
       'entries',
       'categories',
       'budgets',
@@ -442,6 +519,7 @@ class LedgerStore extends ChangeNotifier {
       'cooldowns',
       'receipts',
       'merchants',
+      ...featureSheets.keys,
     };
     final staged = <String, Map<String, Map<String, dynamic>>>{};
     for (final kind in allowed) {
@@ -490,7 +568,7 @@ class LedgerStore extends ChangeNotifier {
           ].any((v) => v <= 0)) {
             throw const FormatException('Invalid budget in backup');
           }
-          data = {...b.toJson(), 'id': 'main'};
+          data = {...data, ...b.toJson(), 'id': 'main'};
         }
         if (kind == 'goals' &&
             ((data['target'] as num?) == null ||
@@ -501,11 +579,32 @@ class LedgerStore extends ChangeNotifier {
           throw const FormatException('Invalid goal in backup');
         }
         if (kind == 'recurring' &&
-            (!['monthly', 'annual', 'weekly'].contains(data['frequency']) ||
+            (![
+                  'monthly',
+                  'annual',
+                  'yearly',
+                  'weekly',
+                  'quarterly',
+                  'half-yearly',
+                  'custom',
+                ].contains(data['frequency']) ||
                 (data['amount'] as num?) == null ||
                 (data['amount'] as num) <= 0 ||
                 DateTime.tryParse(data['next'] as String? ?? '') == null)) {
           throw const FormatException('Invalid recurring payment in backup');
+        }
+        if ({'wishlist', 'avoided', 'splits', 'settlements'}.contains(kind) &&
+            (data['amount'] is! int || (data['amount'] as int) <= 0)) {
+          throw const FormatException('Invalid feature amount in backup');
+        }
+        if (kind == 'splits' &&
+            (data['balances'] is! Map ||
+                (data['balances'] as Map).values.any((v) => v is! int))) {
+          throw const FormatException('Invalid split balances in backup');
+        }
+        if (kind == 'dailyBudgets' &&
+            (data['limit'] is! int || (data['limit'] as int) < 0)) {
+          throw const FormatException('Invalid historical daily limit');
         }
         (staged[kind] ??= {})[data['id'] as String] = data;
       }
@@ -521,6 +620,7 @@ class LedgerStore extends ChangeNotifier {
                 'goals',
                 'recurring',
               }.contains(group.key) ||
+              featureSheets.containsKey(group.key) ||
               group.key == 'entries' &&
                   (record.value['status'] == 'confirmed' ||
                       record.value['deleted'] == true);
@@ -538,6 +638,7 @@ class LedgerStore extends ChangeNotifier {
         }
       }
     });
+    await updateSettings({'featuresVersion': 0});
     await reload();
   }
 

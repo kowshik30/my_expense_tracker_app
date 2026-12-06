@@ -1,3 +1,6 @@
+import '../../receipts/presentation/receipt_scanner.dart';
+import '../../settings/presentation/settings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +9,44 @@ import '../../../shared/models/models.dart';
 import '../../../shared/widgets/common.dart';
 
 Future<bool?> showQuickExpenseSheet(BuildContext context) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheet) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Add Expense', style: Theme.of(context).textTheme.titleLarge),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Manual Entry'),
+              onTap: () async {
+                Navigator.pop(sheet);
+                await showManualExpenseSheet(context);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.document_scanner_outlined),
+              title: const Text('Scan Receipt'),
+              onTap: () {
+                Navigator.pop(sheet);
+                openPage(context, const ReceiptScannerPage());
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.message_outlined),
+              title: const Text('Paste Transaction Message'),
+              onTap: () {
+                Navigator.pop(sheet);
+                openPage(context, const DetectionPage());
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+Future<bool?> showManualExpenseSheet(BuildContext context) =>
     showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,

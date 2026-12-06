@@ -6,6 +6,7 @@ import 'package:my_expense_tracker/core/database/app_database.dart';
 import 'package:my_expense_tracker/shared/repositories/ledger_store.dart';
 import 'package:my_expense_tracker/shared/models/models.dart';
 import 'package:intl/intl.dart';
+import 'package:go_router/go_router.dart';
 
 void main() {
   late LedgerStore store;
@@ -26,16 +27,38 @@ void main() {
   }
 
   testWidgets(
+    'notification Home navigation resets a previously selected History tab',
+    (tester) async {
+      await launch(tester);
+      for (final token in ['first-alert', 'second-alert']) {
+        await tester.tap(find.text('History').last);
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(NavigationBar).evaluate().single.widget,
+          isA<NavigationBar>(),
+        );
+        final context = tester.element(find.byType(NavigationBar));
+        GoRouter.of(context).go('/?home=$token');
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
+          0,
+        );
+        expect(find.byKey(const ValueKey('today-donut')), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets(
     'primary navigation opens implemented transaction and budget screens',
     (tester) async {
       await launch(tester);
       expect(find.text('Home'), findsOneWidget);
       await tester.tap(find.text('History').last);
       await tester.pumpAndSettle();
-      expect(
-        find.text('Search merchant, description, tag, reference'),
-        findsOneWidget,
-      );
+      expect(find.text('Transaction List'), findsOneWidget);
       await tester.tap(find.text('Budgets').last);
       await tester.pumpAndSettle();
       expect(find.text('Monthly budget'), findsOneWidget);
@@ -56,6 +79,7 @@ void main() {
     await tester.tap(find.text('History').last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Pending approvals'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pending approvals'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Add').last);
@@ -81,6 +105,8 @@ void main() {
   ) async {
     await launch(tester);
     await tester.tap(find.text('Add Expense'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manual Entry'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '123.45');
     await tester.tap(find.text('Save Expense'));

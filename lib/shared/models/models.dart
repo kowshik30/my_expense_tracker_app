@@ -102,6 +102,7 @@ class Entry {
     this.reference = '',
     this.tags = '',
     this.receipt = '',
+    this.taxAmount,
     this.essential = false,
     this.recurring = false,
     this.bank = '',
@@ -123,6 +124,7 @@ class Entry {
        created = created ?? DateTime.now().toUtc();
   final String id;
   int amount;
+  int? taxAmount;
   String type,
       category,
       subcategory,
@@ -157,6 +159,7 @@ class Entry {
     'reference': reference,
     'tags': tags,
     'receipt': receipt,
+    if (taxAmount != null) 'taxAmount': taxAmount,
     'essential': essential,
     'recurring': recurring,
     'bank': bank,
@@ -187,6 +190,7 @@ class Entry {
     reference: j['reference'] as String? ?? '',
     tags: j['tags'] as String? ?? '',
     receipt: j['receipt'] as String? ?? '',
+    taxAmount: (j['taxAmount'] as num?)?.toInt(),
     essential: j['essential'] as bool? ?? false,
     recurring: j['recurring'] as bool? ?? false,
     bank: j['bank'] as String? ?? '',

@@ -1,3 +1,4 @@
+import '../../../core/services/finance_tools.dart';
 import '../../../core/localization/strings.dart';
 
 import 'dart:convert';
@@ -149,7 +150,9 @@ class _ReportsPageState extends State<ReportsPage> {
     final metrics = {
       'Total income': Money.formatPaise(income),
       'Total spending': Money.formatPaise(spending),
-      'Net cash flow': Money.formatPaise(income - spending),
+      'Net cash flow': Money.formatPaise(
+        FinanceActions(store).cashFlow(start, end),
+      ),
       'Essential spending': Money.formatPaise(essential),
       'Non-essential spending': Money.formatPaise(spending - essential),
       'Budget': Money.formatPaise(budget),
@@ -303,7 +306,7 @@ class _ReportsPageState extends State<ReportsPage> {
             trailing: AppText(Money.formatPaise(c.value)),
           ),
         const AppText(
-          'Net cash flow is income minus consumption. Transfers, investments, pending approvals, and deleted entries are excluded from consumption. Refunds reduce the category of their linked purchase.',
+          'Net cash flow includes actual payments, investments, loans and split settlements. Personal consumption includes only your share; internal transfers, pending approvals and deleted entries are excluded. Refunds reduce the linked purchase category.',
         ),
         Wrap(
           spacing: 8,

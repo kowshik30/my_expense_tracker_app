@@ -22,6 +22,7 @@ class FakeGoogle extends GoogleService {
       return {'values': url.contains('Transactions!') ? remote : []};
     }
     if (url.endsWith('/values:batchUpdate')) {
+      var wroteTransaction = false;
       for (final data in (body as Map)['data'] as List) {
         final range = data['range'] as String;
         if (!range.startsWith('Transactions!')) continue;
@@ -31,8 +32,9 @@ class FakeGoogle extends GoogleService {
           remote.add([]);
         }
         remote[number] = List<Object?>.from(data['values'][0] as List);
+        wroteTransaction = true;
       }
-      if (failAfterWrite) {
+      if (failAfterWrite && wroteTransaction) {
         failAfterWrite = false;
         throw StateError('Response lost after server commit');
       }
@@ -53,6 +55,17 @@ void main() {
   tearDown(() {
     google.dispose();
     store.dispose();
+  });
+  test('receipt tax details sync while the private image remains excluded', () {
+    final entry = Entry(
+      id: 'tax-receipt',
+      amount: 105000,
+      taxAmount: 5000,
+      receipt: 'private-image-id',
+    );
+    final row = google.row(entry);
+    expect(jsonEncode(row), isNot(contains('private-image-id')));
+    expect(google.fromRow(row).taxAmount, 5000);
   });
   test(
     'sync retry after lost acknowledgement does not duplicate rows',

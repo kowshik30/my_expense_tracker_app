@@ -1,3 +1,5 @@
+import '../../calendar/presentation/expense_calendar.dart';
+import '../../planning/presentation/planning_extensions.dart';
 import '../../../core/localization/strings.dart';
 
 import 'dart:convert';
@@ -21,6 +23,7 @@ class TransactionsPage extends StatefulWidget {
 
 class _TransactionsPageState extends State<TransactionsPage> {
   String query = '', sort = 'Date';
+  bool calendar = false;
   Map<String, String> filters = {};
   DateTimeRange? range;
   DateTime selectedMonth = indiaNow();
@@ -52,6 +55,30 @@ class _TransactionsPageState extends State<TransactionsPage> {
     );
     final showMonthlyChart =
         widget.category == null && widget.date == null && widget.month == null;
+    final viewSelector = SegmentedButton<bool>(
+      segments: const [
+        ButtonSegment(value: false, label: Text('Transaction List')),
+        ButtonSegment(value: true, label: Text('Calendar View')),
+      ],
+      selected: {calendar},
+      onSelectionChanged: (v) => setState(() => calendar = v.first),
+    );
+    if (calendar && showMonthlyChart) {
+      return PageBody(
+        title: 'History',
+        children: [
+          viewSelector,
+          featureLink(
+            context,
+            'Split Expenses',
+            'Borrowed, lent & shared bills',
+            Icons.call_split,
+            const SplitExpensesPage(),
+          ),
+          const ExpenseCalendar(),
+        ],
+      );
+    }
     final rows =
         store.entries
             .where((e) => e.confirmed)
@@ -157,6 +184,15 @@ class _TransactionsPageState extends State<TransactionsPage> {
         ),
       ],
       children: [
+        if (showMonthlyChart) viewSelector,
+        if (showMonthlyChart)
+          featureLink(
+            context,
+            'Split Expenses',
+            'Borrowed, lent & shared bills',
+            Icons.call_split,
+            const SplitExpensesPage(),
+          ),
         if (showMonthlyChart)
           CategorySpendingCard(
             key: const ValueKey('history-monthly-card'),
@@ -331,6 +367,7 @@ class EntryDetail extends StatelessWidget {
           'Source': e.source,
           'Essential': e.essential ? 'Yes' : 'No',
           'Recurring': e.recurring ? 'Yes' : 'No',
+          if (e.taxAmount != null) 'Tax': Money.formatPaise(e.taxAmount!),
           'Feeling': e.regret,
         }.entries)
           ListTile(

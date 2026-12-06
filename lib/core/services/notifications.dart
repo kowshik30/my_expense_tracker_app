@@ -1,3 +1,8 @@
+import 'dart:io';
+
+import 'background.dart';
+import 'finance_tools.dart';
+
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -107,7 +112,12 @@ void notificationActionBackground(NotificationResponse response) async {
       response.actionId,
       response.input,
     );
-    if (added != null) await notifications.checkBudgets(store, expense: added);
+    if (added != null) {
+      if (await FinanceActions(store).matchRecurring(added)) {
+        await notifications.refreshReminders(store);
+      }
+      await notifications.checkBudgets(store, expense: added);
+    }
     if (response.id != null) {
       await notifications.plugin.cancel(id: response.id!);
     }
@@ -127,6 +137,19 @@ void notificationActionBackground(NotificationResponse response) async {
   } finally {
     store.dispose();
   }
+}
+
+String notificationDestination(String? payload) {
+  if (payload?.startsWith('entry:') == true) return '/approvals';
+  return switch (payload) {
+    'reports' => '/reports',
+    'subscriptions' => '/subscriptions',
+    'tools' => '/tools',
+    'wishlist' => '/wishlist',
+    'splits' => '/splits',
+    'smart-budget' => '/smart-budget',
+    _ => '/',
+  };
 }
 
 class NotificationService {
@@ -364,20 +387,32 @@ class NotificationService {
     final stats = store.stats(at);
     final now = stats.now;
     final periods = <String, (int, int)>{
-      'day:${dayKey(now)}': (stats.todaySpent, store.budgets.dayLimit(now)),
-      'month:${monthKey(now)}': (
-        stats.monthlySpent,
-        store.budgets.monthLimit(now),
-      ),
-      for (final c in store.budgets.categories.entries)
-        'category:${c.key}:${monthKey(now)}': (
-          stats.categories(stats.month)[c.key] ?? 0,
-          c.value,
+      if (store.settings['dailyBudgetAlerts'] != false)
+        'day:${dayKey(now)}': (
+          stats.todaySpent,
+          SmartBudget(store, at: now).effective,
         ),
+      if (store.settings['monthlyBudgetAlerts'] != false)
+        'month:${monthKey(now)}': (
+          stats.monthlySpent,
+          store.budgets.monthLimit(now),
+        ),
+      if (store.settings['monthlyBudgetAlerts'] != false)
+        for (final c in store.budgets.categories.entries)
+          'category:${c.key}:${monthKey(now)}': (
+            stats.categories(stats.month)[c.key] ?? 0,
+            c.value,
+          ),
     };
     for (final p in periods.entries) {
       final (spent, limit) = p.value;
-      if (limit <= 0) continue;
+      if (limit <= 0 &&
+          !(p.key.startsWith('day:') &&
+              store.settings['adaptiveBudget'] == true &&
+              expense != null &&
+              spent > 0)) {
+        continue;
+      }
       final reached =
           store.budgets.thresholds
               .where(
@@ -435,6 +470,7 @@ class NotificationService {
                 : p.key.split(':').first,
             variant: variants,
           ),
+          payload: 'home',
         );
         if (overLimitExpense) {
           await store.put('expenseAlerts', expenseKey, {
@@ -534,9 +570,46 @@ class NotificationService {
     );
   }
 
+  Future<void> smartBudgetRecommendation(LedgerStore store) async {
+    final now = indiaNow();
+    final key = dayKey(now);
+    if (!ready ||
+        now.hour < 8 ||
+        store.settings['smartBudgetRecommendations'] != true ||
+        store.settings['notifications'] != true ||
+        store.settings['personality'] == 'Silent mode' ||
+        !await permissionGranted() ||
+        store.documents['smartBudgetAlerts']?.containsKey(key) == true) {
+      return;
+    }
+    final budget = SmartBudget(store);
+    await show(
+      store,
+      500001,
+      'Today’s recommended budget',
+      featureMessage(
+        store,
+        'smart',
+        amount: budget.recommended,
+        days: budget.days,
+      ),
+      payload: 'smart-budget',
+    );
+    await store.put('smartBudgetAlerts', key, {
+      'delivered': true,
+    }, queue: false);
+  }
+
   Future<void> refreshReminders(LedgerStore store) async {
     if (!ready) return;
     await plugin.cancelAllPendingNotifications();
+    if (!store.demo) {
+      await configureSmartBudgetBackground(
+        store.settings['smartBudgetRecommendations'] == true &&
+            store.settings['notifications'] == true &&
+            store.settings['personality'] != 'Silent mode',
+      );
+    }
     final now = indiaNow();
     final daily = DateTime(
       now.year,
@@ -581,29 +654,169 @@ class NotificationService {
       );
     }
     for (final r
-        in store.list('recurring').where((r) => r['status'] == 'active')) {
-      final date = DateTime.tryParse(r['next'] as String? ?? '');
-      if (date != null) {
+        in store
+            .list('recurring')
+            .where((r) => r['status'] == 'active' && r['deleted'] != true)) {
+      final emi = '${r['kind']}'.contains('emi');
+      if (store.settings[emi ? 'emiReminders' : 'subscriptionReminders'] ==
+              false ||
+          r['reminder'] == 'off') {
+        continue;
+      }
+      final date = DateTime.tryParse('${r['next']}');
+      if (date == null) continue;
+      for (final value in '${r['reminder'] ?? '1'}'.split(',')) {
+        final days = int.tryParse(value) ?? 1;
+        final due = DateTime(
+          date.year,
+          date.month,
+          date.day,
+          9,
+        ).subtract(Duration(days: days));
         await schedule(
           store,
-          100 + (r['id'] as String).hashCode.abs() % 100000,
-          'Upcoming renewal',
-          '${r['name']}: ${Money.formatPaise(r['amount'] as int)}. Confirm only after payment.',
-          date.subtract(const Duration(days: 1)),
+          100 + ("rec:${r['id']}:$days".hashCode.abs() % 90000),
+          emi ? 'Upcoming EMI' : 'Upcoming payment',
+          featureMessage(
+            store,
+            emi ? 'emi' : 'subscription',
+            name: '${r['name']}',
+            amount: r['amount'] as int,
+            days: days,
+          ),
+          due,
           payload: 'subscriptions',
         );
       }
     }
-    for (final r
-        in store.list('cooldowns').where((r) => r['status'] == 'waiting')) {
+    if (store.settings['cooldownReminders'] != false) {
+      for (final r
+          in store
+              .list('wishlist')
+              .where((r) => r['status'] == 'active' && r['deleted'] != true)) {
+        final due = DateTime.tryParse('${r['due']}');
+        if (due == null) continue;
+        await schedule(
+          store,
+          200000 + ('${r['id']}'.hashCode.abs() % 100000),
+          'Still want it?',
+          featureMessage(
+            store,
+            'cooldown',
+            name: '${r['name']}',
+            amount: r['amount'] as int,
+          ),
+          due,
+          payload: 'wishlist',
+        );
+      }
+    }
+    if (store.settings['settlementReminders'] == true) {
+      for (final pair in FinanceActions(
+        store,
+      ).balances.entries.where((e) => e.value != 0)) {
+        final due = DateTime(
+          now.year,
+          now.month,
+          now.day,
+          18,
+        ).add(Duration(days: now.hour >= 18 ? 1 : 0));
+        final name =
+            store.documents['contacts']?[pair.key]?['name'] as String? ??
+            'Contact';
+        await schedule(
+          store,
+          400000 + (pair.key.hashCode.abs() % 100000),
+          'Settlement reminder',
+          featureMessage(
+            store,
+            'settlement',
+            name: name,
+            amount: pair.value.abs(),
+          ),
+          due,
+          repeat: DateTimeComponents.dayOfWeekAndTime,
+          payload: 'splits',
+        );
+      }
+    }
+    if (Platform.isIOS &&
+        store.settings['smartBudgetRecommendations'] == true) {
+      final tomorrow = DateTime(
+        now.year,
+        now.month,
+        now.day,
+        8,
+      ).add(Duration(days: now.hour >= 8 ? 1 : 0));
       await schedule(
         store,
-        200000 + (r['id'] as String).hashCode.abs() % 100000,
-        'Purchase cooldown complete',
-        'Review ${r['name']} before deciding to buy.',
-        DateTime.parse(r['due'] as String),
-        payload: 'tools',
+        500001,
+        'Review today’s budget',
+        featureMessage(
+          store,
+          'smart',
+          amount: SmartBudget(store).recommended,
+          days: SmartBudget(store).days,
+        ),
+        tomorrow,
+        payload: 'smart-budget',
       );
     }
   }
+}
+
+String featureMessage(
+  LedgerStore store,
+  String kind, {
+  String name = '',
+  int amount = 0,
+  int days = 0,
+}) {
+  final money = Money.formatPaise(amount);
+  final language = store.settings['language'] as String? ?? 'Tanglish';
+  if (language == 'Tamil') {
+    return switch (kind) {
+      'subscription' => '$name புதுப்பிப்பு $days நாட்களில். தொகை $money.',
+      'emi' =>
+        '$name தவணைக்கு $money தயார் செய்யுங்கள். $days நாட்களில் நினைவூட்டல்.',
+      'cooldown' =>
+        '$name இன்னும் வேண்டுமா? $money செலவை மீண்டும் யோசியுங்கள்.',
+      'settlement' => '$name உடன் $money கணக்கை சரிபாருங்கள்.',
+      _ =>
+        'இன்றைய பரிந்துரைக்கப்பட்ட பட்ஜெட் $money. மாதத்தில் இன்னும் $days நாட்கள்.',
+    };
+  }
+  if (language == 'English') {
+    return switch (kind) {
+      'subscription' =>
+        '$name: $money due in $days days. Confirm only after payment.',
+      'emi' => '$name EMI: $money due in $days days. Keep room in your plan.',
+      'cooldown' => 'Still want $name? Reconsider the $money purchase.',
+      'settlement' => 'Review your $money settlement with $name.',
+      _ => 'Recommended today: $money. $days days remain this month.',
+    };
+  }
+  final variants = switch (kind) {
+    'subscription' => [
+      'Dei, $name renewal $days naal-la varudhu. $money ready-aa?',
+      '$name-ku $money pogudhu. Ellathayum use panriya?',
+    ],
+    'emi' => [
+      '$name EMI vara pogudhu da. $money wallet-la ready pannu!',
+      'EMI-ku $money reserve pannu nanba. $days naal dhaan!',
+    ],
+    'cooldown' => [
+      '$name innum venuma da? $money selavu yosichu paaru!',
+      'Offer mudinjirukkalam, aana $money un kitta safe-ah irukku!',
+    ],
+    'settlement' => [
+      '$name: $money settlement nyabagam irukka? Friendship vera, settlement vera!',
+      '$name-oda $money kanakku pending da. Oru review podu!',
+    ],
+    _ => [
+      'Dei, innikku $money dhaan budget. Paathu selavu pannuda!',
+      'Maasam mudiya $days naal irukku da. $money allowance-la wallet-a kaapathu!',
+    ],
+  };
+  return variants[Random().nextInt(variants.length)];
 }

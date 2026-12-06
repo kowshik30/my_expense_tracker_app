@@ -345,6 +345,29 @@ class SettingsPage extends StatelessWidget {
             onTap: () => openPage(context, const PermissionsPage()),
           ),
           toggle('notifications', 'Enable notifications'),
+          toggle(
+            'dailyBudgetAlerts',
+            'Daily budget alerts',
+            defaultValue: true,
+          ),
+          toggle(
+            'monthlyBudgetAlerts',
+            'Monthly & category budget alerts',
+            defaultValue: true,
+          ),
+          toggle(
+            'subscriptionReminders',
+            'Subscription reminders',
+            defaultValue: true,
+          ),
+          toggle('emiReminders', 'EMI reminders', defaultValue: true),
+          toggle(
+            'cooldownReminders',
+            'Purchase cooldown reminders',
+            defaultValue: true,
+          ),
+          toggle('settlementReminders', 'Settlement reminders'),
+          toggle('smartBudgetRecommendations', 'Smart budget recommendations'),
           choice('personality', 'Personality', [
             'Friendly Tamil',
             'Savage Tamil',

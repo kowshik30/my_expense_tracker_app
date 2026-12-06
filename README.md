@@ -158,3 +158,53 @@ Every newly confirmed expense above the daily limit triggers another varied Tang
 Expand a detected-payment notification to see Food, Snack, Groceries, Investment, Others, and Reject. Tapping a category confirms the payment directly in the background without launching an activity. Investment remains excluded from spending. The native expanded layout keeps all five categories visible instead of relying on Android smart-reply suggestions, which can truncate choices. The notification plugin’s non-exported action receiver launches the registered Dart callback; it validates category choices, reloads and updates the encrypted ledger transactionally, ignores repeated actions, and refreshes the foreground ledger when present. Duplicate/refund validation still applies; a failed action leaves the payment pending with retry controls. Budget notifications now contain only the randomized core message, with no appended advice or amount summary. All 65 unit/widget tests pass; static analysis is clean.
 
 Final Android acceptance check: the expanded notification visibly showed all five categories plus Reject. After the background app process was killed, tapping Investment dismissed the payment notification while the Android launcher remained the resumed activity. Screenshots are in `artifacts/v1.0.4/`. The final APK signature matches the existing release key and declares the expected SMS permissions.
+
+### Debit detection and budget routing — 1.0.5+6
+
+The SMS parser handles debit/credit amounts with currency punctuation (Rs:, INR.), currency after the number, Dr/Cr abbreviations, and bare amounts next to debit/credit wording. Debit variants include sent, deducted, and charged. Amount selection skips labelled balance amounts; appended never-share-OTP warnings do not suppress completed transactions. A credit-only or malformed custom amount rule falls back to the standard parser for other formats. Detected debits remain pending expenses and credits remain pending income. Budget notifications explicitly target the main dashboard; old alerts with no payload also open the dashboard. Transaction, report, and renewal notifications retain their appropriate destinations.
+
+Exact supplied-format regression coverage uses masked Canara `Acct ... Dr. INR 1.00 ... UPI:` and multiline HDFC `Sent Rs.1.00` examples. Both detect a pending expense for ₹1.00; the Canara balance is ignored and UPI references and two-digit dates are parsed. A unique Home-navigation token resets a previously selected History tab for every limit-alert tap. All 85 tests pass; static analysis is clean.
+
+Final signed Android acceptance checks passed: a Canara-style Dr debit created a detection notification; approval triggered the daily-limit alert, whose tap opened the dashboard rather than approvals. Both a multiline HDFC Sent debit and an HDFC Cr credit posted detection notifications while the app remained on the launcher.
+
+
+## Additional features — emulator review pending
+
+Existing functionality is retained. Home still contains only today's spending donut, the current month's chart and Add Expense. The four navigation tabs remain Home, History, Budgets and Settings. The existing blue dark theme is kept.
+
+| Area | Added or extended |
+| --- | --- |
+| Budgets | Smart daily recommendation, adaptive limit toggle, essential/future bill and recurring-payment reservations, exhaustion warning, purchase before/after comparison |
+| History | Calendar/list selector, historical daily limits, recorded/no-record/no-spend distinctions, category drill-down, date-specific entry, under-budget streaks, split bills and borrowed/lent money |
+| Receipts | Camera/gallery, preview, edge crop and rotate, bundled on-device Android ML Kit OCR, native iOS Vision implementation, uncertain-field review, total/tax/date/merchant/reference extraction, duplicate checks, explicit confirmation |
+| Recurring expenses | Weekly/monthly/quarterly/half-yearly/yearly/custom dates, start/end, categories, methods, essential flag, four reminder lead times, pause/complete/cancel, EMI installments, confirmed-payment matching and repeated-merchant suggestions |
+| Wishlist | Product details/link/private image, priority, 24/48/72-hour/7-day/custom cooldown, countdown, purchase confirmation, skip/extend/still-wanted actions, monthly avoided-spending statistics and affordability integration |
+| Splits | Equal/weighted/percentage/custom shares, separate personal expense and cash paid, contacts, borrowed/lent balances, partial/full settlements, editable native share reminders, safe split editing and deletion |
+| Notifications | Individual daily/monthly/subscription/EMI/cooldown/settlement/smart-budget toggles; Tamil, Tanglish and English copy; opt-in daily Android smart-budget work with retry deduplication |
+
+### Data compatibility and synchronization
+
+The existing Drift schema and encrypted `records` repository are reused. An idempotent feature-data migration copies legacy cooldowns into Wishlist while keeping the old data. Historical daily budgets and new records are stored with stable IDs and created/updated timestamps. JSON backup restoration understands new record kinds and recurrence frequencies; SQL migration tests preserve original prototype expenses.
+
+Sheets adds missing tabs for Split Expenses, Settlements, Contacts, Wishlist, Avoided Spending, Daily Budget History, No Spend Days and Recurring Payments. Existing Transactions, Budgets, Categories and Recurring Expenses tabs are reused. New-tab synchronization uses stable row IDs, retry-safe upserts, deletion tombstones and explicit conflict review; unknown spreadsheet tabs are kept. Offline edits remain queued. Receipt tax is included in confirmed transaction metadata; receipt/product image bytes are not uploaded to Sheets. There is no new backend, paid AI API, microphone permission or voice dependency.
+
+Receipt images use the existing private encrypted local record storage. OCR text is transient. Android's bundled Latin-script recognizer works offline; unsupported scripts or unclear fields require manual correction. The iOS Vision implementation needs macOS/Xcode and physical-device acceptance testing. Live Google OAuth/Sheets was not exercised against a personal account in this isolated preview; retry, conflict and multi-device restoration behavior is tested with a simulated Sheets server.
+
+### Preview and review
+
+Actual screenshots: [open the eleven-screen gallery](artifacts/feature-preview/index.html). Screenshot PNGs are in `artifacts/feature-preview/`.
+
+The preview uses `lib/preview.dart`, guarded against release mode, an in-memory demo ledger and the separate Android application ID suffix `.preview`; it does not replace the production app or import user data. The synthetic receipt fixture exists only under `integration_test/`.
+
+```sh
+flutter pub get
+dart format lib test integration_test test_driver
+flutter analyze
+flutter test
+ORG_GRADLE_PROJECT_enableSms=true flutter run --debug -t lib/preview.dart -d emulator-5556
+ORG_GRADLE_PROJECT_enableSms=true flutter drive --driver=test_driver/features_driver.dart --target=integration_test/additional_features_test.dart -d emulator-5556
+```
+
+The on-device walkthrough checks every requested screen, actual offline OCR extraction and receipt approval, navigation, Home's minimal layout and dark mode. Unit/widget tests also cover financial calculations, camera denial, crop/rotate, migration, backup, recurrence, EMI matching, splits/settlements, notification configuration and synchronization. Per the supplied specification: **Do not generate the final release APK until the emulator UI is approved.** The feature work is being delivered as a debug preview for that review.
+
+Final feature verification: **126 unit/widget tests passed**, `flutter analyze` reported no issues, formatting completed, and `git diff --check` passed. The Android emulator integration walkthrough passed and produced all eleven screenshots above. Receipt OCR was exercised with airplane mode enabled, including total and tax extraction and explicit approval before saving. No new release APK was generated for this feature update. Live personal-account Google synchronization and iOS device acceptance remain unverified as described above.

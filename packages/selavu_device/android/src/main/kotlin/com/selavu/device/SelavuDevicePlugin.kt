@@ -93,6 +93,12 @@ class SelavuDevicePlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestP
                         result.success(null)
                     }
                     "showCategoryNotification" -> { CategoryNotification.show(context, call.arguments as Map<*, *>); result.success(null) }
+                    "recognizeReceipt" -> {
+                        val input = com.google.mlkit.vision.common.InputImage.fromFilePath(context, android.net.Uri.fromFile(java.io.File(call.arguments as String)))
+                        val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
+                        recognizer.process(input).addOnSuccessListener { text -> result.success(ReceiptOcr.orderedText(text)); recognizer.close() }
+                            .addOnFailureListener { error -> result.error("ocr_failed", "Could not read this receipt. Try a sharper image or enter the details manually.", null); recognizer.close() }
+                    }
                     "smsSupported" -> result.success(smsSupported())
                     "permissionStatus" -> {
                         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

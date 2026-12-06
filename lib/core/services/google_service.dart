@@ -1,3 +1,5 @@
+import 'finance_tools.dart';
+
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -22,13 +24,14 @@ class GoogleService {
   bool busy = false;
   String? cachedToken;
   DateTime? tokenExpiry;
-  static const tabs = [
+  static final tabs = [
     'Transactions',
     'Categories',
     'Budgets',
     'Monthly Summary',
     'Savings Goals',
     'Recurring Expenses',
+    ...featureSheets.values,
   ];
   static const transactionHeaders = [
     'Transaction ID',
@@ -208,6 +211,17 @@ class GoogleService {
   }
 
   Future<void> writeHeaders(String id) => batchValues(id, {
+    for (final tab in featureSheets.values)
+      '$tab!A1:F1': [
+        [
+          'Record ID',
+          'Name / Date',
+          'Amount',
+          'Status',
+          'Updated At',
+          'Metadata JSON',
+        ],
+      ],
     'Transactions!A1:T1': [transactionHeaders],
     'Categories!A1:F1': [
       [
@@ -402,6 +416,7 @@ class GoogleService {
         }
       }
       await restoreSupportingTabs(id, background: background);
+      await syncFeatureTabs(id, background: background);
       final stats = store.stats();
       ranges['Categories!A2:F${store.list('categories').length + 1}'] = [
         for (final c in store.list('categories'))
@@ -421,7 +436,9 @@ class GoogleService {
           jsonEncode(store.budgets.categories),
           jsonEncode(store.budgets.thresholds),
           jsonEncode(store.budgets.months),
-          jsonEncode(store.budgets.toJson()),
+          jsonEncode(
+            store.documents['budgets']?['main'] ?? store.budgets.toJson(),
+          ),
         ],
       ];
       // One summary row per calendar month; stable positions make retries idempotent.
@@ -519,6 +536,7 @@ class GoogleService {
   }
 
   String docHash(Map<String, dynamic> value) {
+    value = {...value}..remove('imageId');
     Object? canonical(Object? v) {
       if (v is Map) {
         final keys = v.keys.map((k) => k.toString()).toList()..sort();
@@ -529,6 +547,134 @@ class GoogleService {
     }
 
     return sha256.convert(utf8.encode(jsonEncode(canonical(value)))).toString();
+  }
+
+  String? featureTabsReady;
+  Future<void> syncFeatureTabs(String id, {bool background = false}) async {
+    if (featureTabsReady != id) {
+      final metadata = await request(
+        'GET',
+        'https://sheets.googleapis.com/v4/spreadsheets/$id?fields=sheets.properties',
+        background: background,
+      );
+      final names = (metadata['sheets'] as List? ?? [])
+          .map((s) => (s as Map)['properties']['title'])
+          .toSet();
+      final missing = featureSheets.values
+          .where((t) => !names.contains(t))
+          .toList();
+      if (missing.isNotEmpty) {
+        await request(
+          'POST',
+          'https://sheets.googleapis.com/v4/spreadsheets/$id:batchUpdate',
+          background: background,
+          body: {
+            'requests': [
+              for (final tab in missing)
+                {
+                  'addSheet': {
+                    'properties': {'title': tab},
+                  },
+                },
+            ],
+          },
+        );
+        await batchValues(id, {
+          for (final tab in missing)
+            '$tab!A1:F1': [
+              [
+                'Record ID',
+                'Name / Date',
+                'Amount',
+                'Status',
+                'Updated At',
+                'Metadata JSON',
+              ],
+            ],
+        }, background: background);
+      }
+      featureTabsReady = id;
+    }
+    final ranges = <String, List<List<Object?>>>{};
+    final snapshot = <String, String>{};
+    for (final pair in featureSheets.entries) {
+      final response = await request(
+        'GET',
+        'https://sheets.googleapis.com/v4/spreadsheets/$id/values/${Uri.encodeComponent("'${pair.value}'!A2:F")}',
+        background: background,
+      );
+      final rows = response['values'] as List? ?? [];
+      final positions = <String, int>{};
+      for (var i = 0; i < rows.length; i++) {
+        final cells = List<dynamic>.from(rows[i] as List);
+        if (cells.isEmpty || '${cells[0]}'.isEmpty) continue;
+        final rid = '${cells[0]}';
+        if (positions.containsKey(rid)) {
+          throw StateError(
+            'Duplicate IDs in ${pair.value}; review this sheet before syncing.',
+          );
+        }
+        positions[rid] = i + 2;
+        if (cells.length < 6 || '${cells[5]}'.isEmpty) continue;
+        final data = Map<String, dynamic>.from(jsonDecode('${cells[5]}') as Map)
+          ..['id'] = rid;
+        final key = '${pair.key}:$rid';
+        final local = store.documents[pair.key]?[rid];
+        final pending = store.documents['queue']?.containsKey(key) == true;
+        final remoteHash = docHash(data);
+        if (local != null &&
+            pending &&
+            remoteHash != docHash(local) &&
+            store.documents['docBase']?[key]?['hash'] != remoteHash) {
+          await store.put('conflicts', key, {
+            'kind': pair.key,
+            'recordId': rid,
+            'local': local,
+            'remote': data,
+          }, queue: false);
+          throw StateError(
+            'External ${pair.value} changes need conflict review.',
+          );
+        }
+        if (!pending) {
+          await store.put(pair.key, rid, {
+            ...data,
+            if (local?['imageId'] != null) 'imageId': local!['imageId'],
+          }, queue: false);
+        }
+        await store.put('docBase', key, {'hash': remoteHash}, queue: false);
+      }
+      var next = rows.length + 2;
+      for (final doc in store.list(pair.key)) {
+        final rid = doc['id'] as String;
+        final row = positions[rid] ?? next++;
+        final public = {...doc}..remove('imageId');
+        ranges["'${pair.value}'!A$row:F$row"] = [
+          [
+            rid,
+            doc['name'] ?? doc['date'] ?? rid,
+            moneyInput(doc['amount'] as int? ?? 0),
+            doc['deleted'] == true ? 'deleted' : doc['status'] ?? '',
+            doc['updated'] ?? '',
+            jsonEncode(public),
+          ],
+        ];
+        snapshot['${pair.key}:$rid'] = docHash(doc);
+      }
+    }
+    if (ranges.isNotEmpty) {
+      await batchValues(id, ranges, background: background);
+    }
+    for (final item in snapshot.entries) {
+      final split = item.key.indexOf(':');
+      final kind = item.key.substring(0, split),
+          rid = item.key.substring(split + 1);
+      await store.put('docBase', item.key, {'hash': item.value}, queue: false);
+      final current = store.documents[kind]?[rid];
+      if (current != null && docHash(current) == item.value) {
+        await store.remove('queue', item.key);
+      }
+    }
   }
 
   Future<void> restoreSupportingTabs(

@@ -86,6 +86,8 @@
 	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Unlock your private expense ledger.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Capture a receipt to review an expense on your device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Attach a receipt to an expense you choose.</string>
 </dict>

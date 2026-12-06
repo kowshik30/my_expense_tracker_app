@@ -1,3 +1,5 @@
+import 'features/planning/presentation/planning_extensions.dart';
+import 'core/services/finance_tools.dart';
 import 'core/localization/strings.dart';
 
 import 'dart:async';
@@ -79,6 +81,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
       GoRoute(
         path: '/',
         builder: (_, state) => AppShell(
+          key: ValueKey(state.uri.queryParameters['home']),
           store: widget.store,
           quickAdd: state.uri.queryParameters['add'] == 'true',
         ),
@@ -93,6 +96,15 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
         ),
       ),
       GoRoute(path: '/approvals', builder: (_, state) => const ApprovalsPage()),
+      GoRoute(path: '/wishlist', builder: (_, state) => const WishlistPage()),
+      GoRoute(
+        path: '/splits',
+        builder: (_, state) => const SplitExpensesPage(),
+      ),
+      GoRoute(
+        path: '/smart-budget',
+        builder: (_, state) => const SmartBudgetPage(),
+      ),
       GoRoute(path: '/reports', builder: (_, state) => const ReportsPage()),
       GoRoute(
         path: '/subscriptions',
@@ -151,14 +163,11 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
                 }
               }
             }
+            final destination = notificationDestination(payload);
             router.go(
-              payload == 'reports'
-                  ? '/reports'
-                  : payload == 'subscriptions'
-                  ? '/subscriptions'
-                  : payload == 'tools'
-                  ? '/tools'
-                  : '/approvals',
+              destination == '/'
+                  ? '/?home=${DateTime.now().microsecondsSinceEpoch}'
+                  : destination,
             );
           },
         );
@@ -186,6 +195,10 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
       );
     };
     widget.store.onConfirmed = (entry, newlyConfirmed) async {
+      if (newlyConfirmed &&
+          await FinanceActions(widget.store).matchRecurring(entry)) {
+        await notifications.refreshReminders(widget.store);
+      }
       try {
         await notifications.checkBudgets(
           widget.store,

@@ -5,7 +5,7 @@ class SmsTransactionParser {
   final String? amountPattern;
   final Map<String, String> senderRules;
   static final _ref = RegExp(
-    r'\b(?:UPI\s*(?:Ref(?:erence)?|Txn(?:\s*ID)?)|UTR|Ref(?:erence)?(?:\s*(?:No|ID))?|Txn(?:\s*(?:No|ID))?)\s*[#:/.-]*\s*([A-Za-z0-9][A-Za-z0-9-]{4,})',
+    r'\b(?:UPI\s*(?:Ref(?:erence)?|Txn(?:\s*ID)?)|UPI(?=\s*:)|UTR|Ref(?:erence)?(?:\s*(?:No|ID))?|Txn(?:\s*(?:No|ID))?)\s*[#:/.-]*\s*([A-Za-z0-9][A-Za-z0-9-]{4,})',
     caseSensitive: false,
   );
   SmsParseResult? parse(
@@ -13,23 +13,18 @@ class SmsTransactionParser {
     String sender = '',
     DateTime? receivedAt,
   }) {
-    final lower = message.toLowerCase();
+    // Security advice appended to a completed bank alert is not an OTP request.
+    final lower = message.toLowerCase().replaceFirst(
+      RegExp(r"\b(?:never|do not|don't)\s+share\b[\s\S]*$"),
+      '',
+    );
     if (RegExp(
       r'\b(otp|one.time.password|failed|unsuccessful|declined|pending|processing|advertisement|offer|balance inquiry)\b',
     ).hasMatch(lower)) {
       return null;
     }
-    final match = RegExp(
-      amountPattern ?? r'(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.\d{1,2})?)',
-      caseSensitive: false,
-    ).firstMatch(message);
-    if (match == null) return null;
-    int amount;
-    try {
-      amount = parseMoney(match.group(1)!);
-    } on FormatException {
-      return null;
-    }
+    final amount = _transactionAmount(message);
+    if (amount == null) return null;
     final withdrawal = RegExp(r'\b(atm|withdrawn|withdrawal)\b')
         .hasMatch(lower);
     final repayment = RegExp(
@@ -41,9 +36,10 @@ class SmsTransactionParser {
     ).hasMatch(lower);
     final refund = RegExp(r'\b(refund|refunded|reversal|reversed)\b')
         .hasMatch(lower);
-    final debit = RegExp(r'\b(debited|debit|spent|paid|purchase)\b')
-        .hasMatch(lower);
-    final credit = RegExp(r'\b(credited|credit|received|salary)\b')
+    final debit = RegExp(
+      r'\b(debited|debitted|debit|spent|paid|purchase|purchased|sent|deducted|charged|dr)\b',
+    ).hasMatch(lower);
+    final credit = RegExp(r'\b(credited|credit|received|salary|cr)\b')
         .hasMatch(lower);
     if (!withdrawal &&
         !repayment &&
@@ -82,11 +78,13 @@ class SmsTransactionParser {
         '';
     var date = receivedAt ?? indiaNow();
     final dateMatch = RegExp(
-      r'\b(\d{2})[-/](\d{2})[-/](\d{4})(?:\s+(\d{2}):(\d{2}))?',
+      r'\b(\d{2})[-/](\d{2})[-/](\d{4}|\d{2})\b(?:\s+(\d{2}):(\d{2}))?',
     ).firstMatch(message);
     if (dateMatch != null) {
       date = DateTime(
-        int.parse(dateMatch[3]!),
+        dateMatch[3]!.length == 2
+            ? 2000 + int.parse(dateMatch[3]!)
+            : int.parse(dateMatch[3]!),
         int.parse(dateMatch[2]!),
         int.parse(dateMatch[1]!),
         int.parse(dateMatch[4] ?? '${date.hour}'),
@@ -126,6 +124,74 @@ class SmsTransactionParser {
       date: date,
       method: method,
     );
+  }
+
+  int? _transactionAmount(String message) {
+    if (amountPattern?.trim().isNotEmpty == true) {
+      try {
+        final custom = RegExp(
+          amountPattern!,
+          caseSensitive: false,
+        ).firstMatch(message);
+        final captured = custom != null && custom.groupCount > 0
+            ? custom.group(1)
+            : null;
+        if (captured != null) {
+          return parseMoney(captured);
+        }
+      } on FormatException {
+        // A currency-specific custom rule must not disable other bank formats.
+      }
+    }
+    const number = r'([0-9][0-9,]*(?:\.\d{1,2})?)(?![\d.])';
+    final amounts = <RegExpMatch>[];
+    for (final pattern in [
+      r'(?:INR|Rs\.?|Re\.?|₹)\s*[:.=-]?\s*' + number,
+      number + r'\s*(?:INR|Rs\.?|rupees)\b',
+    ]) {
+      amounts.addAll(RegExp(pattern, caseSensitive: false).allMatches(message));
+    }
+    final directions = RegExp(
+      r'\b(?:debited|debitted|credited|spent|paid|sent|deducted|charged|received|withdrawn|refunded|dr|cr)\b',
+      caseSensitive: false,
+    ).allMatches(message).toList();
+    final candidates = amounts.where((m) {
+      final before = message.substring(0, m.start);
+      return !RegExp(
+        r'(?:av(?:ai)?l(?:able)?\.?\s*bal(?:ance)?|balance|bal)\s*[:=.-]?\s*$',
+        caseSensitive: false,
+      ).hasMatch(before);
+    }).toList();
+    // Some debit/credit alerts use a number next to Dr/Cr without a currency.
+    if (candidates.isEmpty) {
+      for (final pattern in [
+        r'\b(?:debited|debitted|credited|dr|cr)\b\s*(?:(?:by|for|with|of)\s*)?[:.-]?\s*' +
+            number,
+        number + r'\s*(?:dr|cr)\b',
+      ]) {
+        candidates.addAll(
+          RegExp(pattern, caseSensitive: false).allMatches(message),
+        );
+      }
+    }
+    int distance(RegExpMatch m) => directions.isEmpty
+        ? m.start
+        : directions
+              .map((d) {
+                if (m.end <= d.start) return d.start - m.end;
+                if (d.end <= m.start) return m.start - d.end;
+                return 0;
+              })
+              .reduce((a, b) => a < b ? a : b);
+    candidates.sort((a, b) => distance(a).compareTo(distance(b)));
+    for (final candidate in candidates) {
+      try {
+        return parseMoney(candidate.group(1)!);
+      } on FormatException {
+        continue;
+      }
+    }
+    return null;
   }
 
   static String suggest(String? merchant) {

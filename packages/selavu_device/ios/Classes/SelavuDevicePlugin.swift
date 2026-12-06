@@ -2,6 +2,7 @@ import Flutter
 import CryptoKit
 import Security
 import UIKit
+import Vision
 
 public class SelavuDevicePlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -20,6 +21,18 @@ public class SelavuDevicePlugin: NSObject, FlutterPlugin {
                     let data = Data(base64Encoded: call.arguments as! String)!
                     let box = try AES.GCM.SealedBox(combined: data)
                     result(String(data: try AES.GCM.open(box, using: try key()), encoding: .utf8))
+                case "recognizeReceipt":
+                    guard let path = call.arguments as? String else { result(FlutterError(code:"ocr_failed",message:"Choose a receipt image",details:nil)); return }
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            let request = VNRecognizeTextRequest()
+                            request.recognitionLevel = .accurate
+                            request.usesLanguageCorrection = true
+                            try VNImageRequestHandler(url: URL(fileURLWithPath:path),options:[:]).perform([request])
+                            let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:"\n")
+                            DispatchQueue.main.async { result(text) }
+                        } catch { DispatchQueue.main.async { result(FlutterError(code:"ocr_failed",message:"Could not read the receipt. Try a sharper image.",details:nil)) } }
+                    }
                 case "smsSupported", "requestSms": result(false)
                 case "sharedText":
                     let value=UserDefaults.standard.string(forKey:"selavu.shared")
