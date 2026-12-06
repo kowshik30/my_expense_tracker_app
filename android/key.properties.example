@@ -1,0 +1,5 @@
+# Copy to key.properties and fill locally. Never commit the completed file or keystore.
+storeFile=/absolute/path/to/my-expense-tracker-release.keystore
+storePassword=YOUR_LOCAL_STORE_PASSWORD
+keyAlias=my-expense-tracker
+keyPassword=YOUR_LOCAL_KEY_PASSWORD

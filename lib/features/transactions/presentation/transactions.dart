@@ -1,0 +1,576 @@
+import '../../../core/localization/strings.dart';
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../shared/models/models.dart';
+import '../../../core/utils/money.dart';
+import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/category_spending_card.dart';
+import '../../expenses/presentation/entry_form.dart';
+
+class TransactionsPage extends StatefulWidget {
+  const TransactionsPage({super.key, this.category, this.date, this.month});
+  final String? category;
+  final DateTime? date, month;
+  @override
+  State<TransactionsPage> createState() => _TransactionsPageState();
+}
+
+class _TransactionsPageState extends State<TransactionsPage> {
+  String query = '', sort = 'Date';
+  Map<String, String> filters = {};
+  DateTimeRange? range;
+  DateTime selectedMonth = indiaNow();
+  @override
+  void initState() {
+    super.initState();
+    if (widget.category != null) filters['category'] = widget.category!;
+    if (widget.month != null) {
+      final month = widget.month!;
+      range = DateTimeRange(
+        start: DateTime(month.year, month.month),
+        end: DateTime(month.year, month.month + 1, 0),
+      );
+    }
+    if (widget.date != null) {
+      range = DateTimeRange(start: widget.date!, end: widget.date!);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = LedgerScope.of(context).store;
+    final now = indiaNow();
+    final monthlyRows = store.entries.where(
+      (e) =>
+          e.consumption &&
+          sameMonth(e.date, selectedMonth) &&
+          (!sameMonth(selectedMonth, now) || !e.date.isAfter(now)),
+    );
+    final showMonthlyChart =
+        widget.category == null && widget.date == null && widget.month == null;
+    final rows =
+        store.entries
+            .where((e) => e.confirmed)
+            .where(
+              (e) => '${e.merchant} ${e.description} ${e.tags} ${e.reference}'
+                  .toLowerCase()
+                  .contains(query.toLowerCase()),
+            )
+            .where((e) {
+              // A donut drill-down shows only the consumption represented by its slices.
+              if (widget.month != null &&
+                  (!e.consumption ||
+                      sameMonth(widget.month!, now) && e.date.isAfter(now))) {
+                return false;
+              }
+              if (range != null &&
+                  (e.date.isBefore(
+                        DateTime(
+                          range!.start.year,
+                          range!.start.month,
+                          range!.start.day,
+                        ),
+                      ) ||
+                      !e.date.isBefore(
+                        DateTime(
+                          range!.end.year,
+                          range!.end.month,
+                          range!.end.day + 1,
+                        ),
+                      ))) {
+                return false;
+              }
+              final fields = {
+                'category': e.category,
+                'merchant': e.merchant,
+                'method': e.method,
+                'account': e.account,
+                'source': e.source,
+                'tags': e.tags,
+                'essential': e.essential ? 'yes' : 'no',
+                'recurring': e.recurring ? 'yes' : 'no',
+              };
+              for (final f in fields.entries) {
+                if ((filters[f.key] ?? '').isNotEmpty &&
+                    !f.value.toLowerCase().contains(
+                      filters[f.key]!.toLowerCase(),
+                    )) {
+                  return false;
+                }
+              }
+              final min = num.tryParse(filters['min'] ?? '');
+              final max = num.tryParse(filters['max'] ?? '');
+              return (min == null || e.amount >= min * 100) &&
+                  (max == null || e.amount <= max * 100);
+            })
+            .toList()
+          ..sort(
+            (a, b) => sort == 'Amount'
+                ? b.amount.compareTo(a.amount)
+                : sort == 'Category'
+                ? a.category.compareTo(b.category)
+                : b.date.compareTo(a.date),
+          );
+    return PageBody(
+      title: 'History',
+      actions: [
+        IconButton(
+          tooltip: 'Filter',
+          icon: const Icon(Icons.filter_list),
+          onPressed: () async {
+            final result = await fieldsDialog(
+              context,
+              'Filters (leave blank for all)',
+              {
+                'category': 'Category ID',
+                'merchant': 'Merchant contains',
+                'min': 'Minimum ₹',
+                'max': 'Maximum ₹',
+                'method': 'Payment method',
+                'account': 'Account last four',
+                'source': 'Source: manual / sms / email',
+                'tags': 'Tag contains',
+                'essential': 'Essential: yes / no',
+                'recurring': 'Recurring: yes / no',
+              },
+              initial: filters,
+            );
+            if (result != null && mounted) setState(() => filters = result);
+          },
+        ),
+        IconButton(
+          tooltip: 'Date range',
+          icon: const Icon(Icons.date_range),
+          onPressed: () async {
+            final value = await showDateRangePicker(
+              context: context,
+              firstDate: DateTime(2000),
+              lastDate: DateTime(2100),
+              initialDateRange: range,
+            );
+            if (value != null && mounted) setState(() => range = value);
+          },
+        ),
+      ],
+      children: [
+        if (showMonthlyChart)
+          CategorySpendingCard(
+            key: const ValueKey('history-monthly-card'),
+            title: 'Monthly spending',
+            selector: TextButton(
+              key: const ValueKey('history-month-selector'),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              onPressed: () async {
+                final month = await pickSpendingMonth(context, selectedMonth);
+                if (month != null && mounted) {
+                  setState(() => selectedMonth = month);
+                }
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    DateFormat('MMM yyyy').format(selectedMonth),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.expand_more, size: 14),
+                ],
+              ),
+            ),
+            totalPaise: monthlyRows.fold<int>(0, (sum, e) => sum + e.spending),
+            totals: store.stats().categories(monthlyRows),
+            categoryNames: store.categories,
+            onCategorySelected: (category) => openPage(
+              context,
+              TransactionsPage(category: category, month: selectedMonth),
+            ),
+            chartKey: const ValueKey('history-monthly-donut'),
+            totalKey: const ValueKey('history-monthly-total'),
+            emptyMessage: 'No expenses recorded for this month.',
+            semanticLabel: DateFormat.yMMMM().format(selectedMonth),
+          ),
+        Builder(
+          builder: (context) {
+            final pending = store.entries
+                .where(
+                  (e) => !e.deleted && ['pending', 'later'].contains(e.status),
+                )
+                .length;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Card(
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  leading: Badge(
+                    isLabelVisible: pending > 0,
+                    child: const Icon(Icons.inbox_outlined),
+                  ),
+                  title: const Text('Pending approvals'),
+                  subtitle: Text(
+                    pending == 0
+                        ? 'All caught up'
+                        : '$pending transactions to review',
+                  ),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: () => openPage(context, const ApprovalsPage()),
+                ),
+              ),
+            );
+          },
+        ),
+        TextField(
+          decoration: InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: tr(
+              context,
+              'Search merchant, description, tag, reference',
+            ),
+          ),
+          onChanged: (v) => setState(() => query = v),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: DropdownButton<String>(
+                value: sort,
+                items: [
+                  for (final s in ['Date', 'Amount', 'Category'])
+                    DropdownMenuItem(value: s, child: AppText('Sort by $s')),
+                ],
+                onChanged: (v) => setState(() => sort = v!),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() {
+                filters = {};
+                range = null;
+              }),
+              child: const AppText('Clear filters'),
+            ),
+          ],
+        ),
+        AppText(
+          '${rows.length} transactions · ${Money.formatPaise(rows.fold(0, (s, e) => s + e.spending))} consumption',
+        ),
+        if (rows.isEmpty)
+          empty(
+            'No matching transactions. Add your first expense with the + button.',
+          ),
+        for (final e in rows)
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                child: Icon(
+                  e.type == 'income'
+                      ? Icons.south_west
+                      : e.type == 'transfer'
+                      ? Icons.swap_horiz
+                      : Icons.receipt_long,
+                ),
+              ),
+              title: AppText(
+                e.merchant.isEmpty
+                    ? store.categories[e.category] ?? e.category
+                    : e.merchant,
+              ),
+              subtitle: AppText(
+                '${dayKey(e.date)} · ${store.categories[e.category] ?? e.category}\n${e.method} · ${e.type}${e.regret.isEmpty ? '' : ' · ${e.regret}'}',
+              ),
+              isThreeLine: true,
+              trailing: AppText(
+                Money.formatPaise(e.amount),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: e.type == 'income' || e.type == 'refund'
+                      ? Colors.green
+                      : null,
+                ),
+              ),
+              onTap: () => openPage(context, EntryDetail(entry: e)),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class EntryDetail extends StatelessWidget {
+  const EntryDetail({super.key, required this.entry});
+  final Entry entry;
+  @override
+  Widget build(BuildContext context) {
+    final store = LedgerScope.of(context).store;
+    final e = store.entries.where((e) => e.id == entry.id).firstOrNull ?? entry;
+    return PageBody(
+      title: 'Transaction details',
+      children: [
+        Metric(e.merchant, Money.formatPaise(e.amount)),
+        for (final d in {
+          'Type': e.type,
+          'Category': store.categories[e.category] ?? e.category,
+          'Subcategory': e.subcategory,
+          'Description': e.description,
+          'Date and time': '${e.date} (Asia/Kolkata)',
+          'Payment': e.method,
+          'Account': e.account,
+          'Reference': e.reference,
+          'Tags': e.tags,
+          'Source': e.source,
+          'Essential': e.essential ? 'Yes' : 'No',
+          'Recurring': e.recurring ? 'Yes' : 'No',
+          'Feeling': e.regret,
+        }.entries)
+          ListTile(
+            title: AppText(d.key),
+            subtitle: AppText(d.value.isEmpty ? '—' : d.value),
+          ),
+        if (e.receipt.isNotEmpty &&
+            store.documents['receipts']?[e.receipt]?['data'] is String)
+          Image.memory(
+            base64Decode(
+              store.documents['receipts']![e.receipt]!['data'] as String,
+            ),
+            height: 300,
+            fit: BoxFit.contain,
+          ),
+        FilledButton(
+          onPressed: () => openPage(context, EntryForm(entry: e)),
+          child: const AppText('Edit'),
+        ),
+        OutlinedButton(
+          onPressed: () =>
+              openPage(context, EntryForm(entry: e, duplicate: true)),
+          child: const AppText('Duplicate'),
+        ),
+        if (e.type == 'expense')
+          OutlinedButton(
+            onPressed: () => openPage(
+              context,
+              EntryForm(
+                entry: Entry(
+                  amount: e.amount,
+                  type: 'refund',
+                  linkedId: e.id,
+                  merchant: e.merchant,
+                  category: e.category,
+                  essential: e.essential,
+                ),
+              ),
+            ),
+            child: const AppText('Record linked refund'),
+          ),
+        TextButton(
+          onPressed: () => perform(context, () async {
+            if (await confirm(
+              context,
+              'Delete transaction?',
+              'This removes it from totals and queues its deletion for cloud sync.',
+            )) {
+              await store.deleteEntry(e);
+              if (context.mounted) Navigator.pop(context);
+            }
+          }),
+          child: const AppText(
+            'Delete transaction',
+            style: TextStyle(color: Colors.red),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ApprovalsPage extends StatefulWidget {
+  const ApprovalsPage({super.key});
+  @override
+  State<ApprovalsPage> createState() => _ApprovalsPageState();
+}
+
+class _ApprovalsPageState extends State<ApprovalsPage> {
+  final selected = <String>{};
+  bool rejected = false;
+  @override
+  Widget build(BuildContext context) {
+    final store = LedgerScope.of(context).store;
+    final rows = store.entries
+        .where(
+          (e) =>
+              !e.deleted &&
+              (rejected
+                  ? e.status == 'rejected'
+                  : ['pending', 'later'].contains(e.status)),
+        )
+        .toList();
+    return PageBody(
+      title: 'Pending approvals',
+      actions: [
+        IconButton(
+          tooltip: 'Show rejected',
+          onPressed: () => setState(() => rejected = !rejected),
+          icon: Icon(rejected ? Icons.pending_actions : Icons.restore),
+        ),
+      ],
+      children: [
+        const AppText(
+          'Detected transactions never affect spending until you approve them. Transfers and income remain separate from consumption.',
+        ),
+        if (!rejected)
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () =>
+                    setState(() => selected.addAll(rows.map((e) => e.id))),
+                child: const AppText('Select all'),
+              ),
+              FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => perform(context, () async {
+                        for (final e in rows.where(
+                          (e) => selected.contains(e.id),
+                        )) {
+                          if (e.possibleDuplicate.isEmpty) {
+                            await store.approve(e);
+                          }
+                        }
+                        setState(() => selected.clear());
+                      }),
+                child: const AppText('Approve selected'),
+              ),
+              OutlinedButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => perform(context, () async {
+                        for (final e in rows.where(
+                          (e) => selected.contains(e.id),
+                        )) {
+                          await store.reject(e);
+                        }
+                        setState(() => selected.clear());
+                      }),
+                child: const AppText('Reject selected'),
+              ),
+            ],
+          ),
+        if (rows.isEmpty)
+          empty(
+            rejected ? 'No rejected detections.' : 'All caught up. Detected SMS and email transactions will appear here.',
+          ),
+        for (final e in rows)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: selected.contains(e.id),
+                    onChanged: (v) => setState(
+                      () => v == true
+                          ? selected.add(e.id)
+                          : selected.remove(e.id),
+                    ),
+                    title: AppText(
+                      '${e.merchant} · ${Money.formatPaise(e.amount)}',
+                    ),
+                    subtitle: AppText(
+                      '${store.categories[e.category] ?? e.category} · ${dayKey(e.date)}\n${e.source} · confidence ${e.confidence}% · ${e.type}',
+                    ),
+                  ),
+                  if (e.possibleDuplicate.isNotEmpty)
+                    const AppText(
+                      'Possible duplicate. Review both records before approving.',
+                      style: TextStyle(color: Colors.orange),
+                    ),
+                  Wrap(
+                    spacing: 8,
+                    children: rejected
+                        ? [
+                            TextButton(
+                              onPressed: () => perform(
+                                context,
+                                () => store.save(e.copy()..status = 'pending'),
+                              ),
+                              child: const AppText('Restore'),
+                            ),
+                          ]
+                        : [
+                            TextButton(
+                              onPressed: () =>
+                                  perform(context, () => store.approve(e)),
+                              child: const AppText('Log Expense'),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  openPage(context, EntryForm(entry: e)),
+                              child: const AppText('Edit & Log'),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  perform(context, () => store.reject(e)),
+                              child: const AppText('Reject'),
+                            ),
+                            TextButton(
+                              onPressed: () => perform(
+                                context,
+                                () => store.save(e.copy()..status = 'later'),
+                              ),
+                              child: const AppText('Review Later'),
+                            ),
+                            if (e.possibleDuplicate.isNotEmpty)
+                              TextButton(
+                                onPressed: () => perform(context, () async {
+                                  if (await confirm(
+                                    context,
+                                    'Confirm a separate transaction?',
+                                    'Keep this detection as a different transaction from the possible duplicate?',
+                                  )) {
+                                    await store.save(
+                                      e.copy()..possibleDuplicate = '',
+                                    );
+                                  }
+                                }),
+                                child: const AppText('Keep separate'),
+                              ),
+                            if (e.possibleDuplicate.isNotEmpty)
+                              TextButton(
+                                onPressed: () => perform(context, () async {
+                                  final match = store.entries
+                                      .where((r) => r.id == e.possibleDuplicate)
+                                      .firstOrNull;
+                                  if (match != null &&
+                                      await confirm(
+                                        context,
+                                        'Merge duplicate?',
+                                        'Keep the existing transaction and reject this duplicate detection?',
+                                      )) {
+                                    await store.reject(e);
+                                  }
+                                }),
+                                child: const AppText('Merge with existing'),
+                              ),
+                          ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

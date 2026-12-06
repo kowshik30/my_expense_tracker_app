@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Private release credentials and personal financial exports
+android/key.properties
+*.jks
+*.keystore
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+selavu-backup*.json
