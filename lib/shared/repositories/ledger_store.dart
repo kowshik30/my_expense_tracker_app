@@ -61,7 +61,7 @@ class LedgerStore extends ChangeNotifier {
   final Map<String, Map<String, Map<String, dynamic>>> documents = {};
   final List<Entry> entries = [];
   BudgetSettings budgets = BudgetSettings();
-  Future<void> Function(Entry)? onConfirmed;
+  Future<void> Function(Entry, bool)? onConfirmed;
   Future<void> Function(Entry)? onDetected;
   void refresh() => notifyListeners();
   Future<void>? _refreshing;
@@ -241,6 +241,12 @@ class LedgerStore extends ChangeNotifier {
     if (entry.amount <= 0) {
       throw const FormatException('Amount must be positive');
     }
+    final newlyConfirmed =
+        entry.confirmed &&
+        !entry.deleted &&
+        !entries.any(
+          (existing) => existing.id == entry.id && existing.confirmed,
+        );
     entry.account = maskAccount(entry.account);
     if (!fromCloud) entry.updated = DateTime.now().toUtc();
     await put(
@@ -261,7 +267,9 @@ class LedgerStore extends ChangeNotifier {
       }, queue: false);
     }
     notifyListeners();
-    if (entry.confirmed && !fromCloud) await onConfirmed?.call(entry);
+    if (entry.confirmed && !fromCloud) {
+      await onConfirmed?.call(entry, newlyConfirmed);
+    }
   }
 
   Future<void> deleteEntry(Entry entry) => save(entry.copy()..deleted = true);

@@ -31,6 +31,10 @@ class _EntryFormState extends State<EntryForm> {
   final controllers = <String, TextEditingController>{};
   late Entry entry;
   bool saving = false;
+  bool categoryChosen = true;
+  bool get reviewingDetection =>
+      widget.entry != null &&
+      ['pending', 'later'].contains(widget.entry!.status);
   @override
   void initState() {
     super.initState();
@@ -53,6 +57,7 @@ class _EntryFormState extends State<EntryForm> {
         'possibleDuplicate': '',
       });
     }
+    categoryChosen = !reviewingDetection;
     final values = {
       'amount': entry.amount == 0 ? '' : moneyInput(entry.amount),
       'merchant': entry.merchant,
@@ -186,7 +191,13 @@ class _EntryFormState extends State<EntryForm> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.check),
-            label: AppText(saving ? 'Saving…' : 'Save transaction'),
+            label: AppText(
+              saving
+                  ? 'Saving…'
+                  : reviewingDetection
+                  ? 'Add transaction'
+                  : 'Save transaction',
+            ),
           ),
         ),
       ),
@@ -213,7 +224,10 @@ class _EntryFormState extends State<EntryForm> {
                 for (final key in ['food', 'tea', 'transport', 'shopping'])
                   ActionChip(
                     label: AppText(store.categories[key] ?? key),
-                    onPressed: () => setState(() => entry.category = key),
+                    onPressed: () => setState(() {
+                      entry.category = key;
+                      categoryChosen = true;
+                    }),
                   ),
               ],
             ),
@@ -237,15 +251,26 @@ class _EntryFormState extends State<EntryForm> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              key: ValueKey(entry.category),
-              initialValue: entry.category,
-              decoration: InputDecoration(labelText: tr(context, 'Category')),
+              key: ValueKey((entry.category, categoryChosen)),
+              initialValue: categoryChosen ? entry.category : null,
+              decoration: InputDecoration(
+                labelText: tr(
+                  context,
+                  reviewingDetection ? 'Choose category' : 'Category',
+                ),
+              ),
+              hint: const Text('Select a category'),
+              validator: (v) =>
+                  v == null ? 'Choose a category before adding' : null,
               isExpanded: true,
               items: [
                 for (final c in categories.entries)
                   DropdownMenuItem(value: c.key, child: AppText(c.value)),
               ],
-              onChanged: (v) => setState(() => entry.category = v!),
+              onChanged: (v) => setState(() {
+                entry.category = v!;
+                categoryChosen = true;
+              }),
             ),
             const SizedBox(height: 12),
             text('merchant', 'Merchant / payer'),

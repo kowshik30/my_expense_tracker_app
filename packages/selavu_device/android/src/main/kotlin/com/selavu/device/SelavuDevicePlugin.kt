@@ -92,6 +92,7 @@ class SelavuDevicePlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestP
                         context.sendBroadcast(Intent("com.selavu.UPDATE_WIDGET").setPackage(context.packageName))
                         result.success(null)
                     }
+                    "showCategoryNotification" -> { CategoryNotification.show(context, call.arguments as Map<*, *>); result.success(null) }
                     "smsSupported" -> result.success(smsSupported())
                     "permissionStatus" -> {
                         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

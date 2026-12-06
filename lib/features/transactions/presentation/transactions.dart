@@ -444,12 +444,13 @@ class _ApprovalsPageState extends State<ApprovalsPage> {
                           (e) => selected.contains(e.id),
                         )) {
                           if (e.possibleDuplicate.isEmpty) {
-                            await store.approve(e);
+                            if (!context.mounted) return;
+                            await openPage(context, EntryForm(entry: e));
                           }
                         }
                         setState(() => selected.clear());
                       }),
-                child: const AppText('Approve selected'),
+                child: const AppText('Review selected'),
               ),
               OutlinedButton(
                 onPressed: selected.isEmpty
@@ -489,7 +490,7 @@ class _ApprovalsPageState extends State<ApprovalsPage> {
                       '${e.merchant} · ${Money.formatPaise(e.amount)}',
                     ),
                     subtitle: AppText(
-                      '${store.categories[e.category] ?? e.category} · ${dayKey(e.date)}\n${e.source} · confidence ${e.confidence}% · ${e.type}',
+                      'Choose category when adding · ${dayKey(e.date)}\n${e.source} · confidence ${e.confidence}% · ${e.type}',
                     ),
                   ),
                   if (e.possibleDuplicate.isNotEmpty)
@@ -512,8 +513,8 @@ class _ApprovalsPageState extends State<ApprovalsPage> {
                         : [
                             TextButton(
                               onPressed: () =>
-                                  perform(context, () => store.approve(e)),
-                              child: const AppText('Log Expense'),
+                                  openPage(context, EntryForm(entry: e)),
+                              child: const AppText('Add'),
                             ),
                             TextButton(
                               onPressed: () =>

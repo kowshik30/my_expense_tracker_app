@@ -32,7 +32,7 @@ void backgroundDispatcher() {
         store,
         entry.id.hashCode.abs() % 100000 + 500,
         'New transaction to review',
-        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Approve pannalama? Illa discard pannidu.',
+        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Choose Food, Snack, Groceries, Investment or Others below to add, or Reject.',
         payload: 'entry:${entry.id}',
         approval: true,
       );

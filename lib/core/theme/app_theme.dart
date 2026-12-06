@@ -23,19 +23,19 @@ class AppTheme {
     final dark = brightness == Brightness.dark;
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: primary,
+          seedColor: dark ? const Color(0xFF4A9DFF) : primary,
           brightness: brightness,
         ).copyWith(
-          primary: dark ? const Color(0xFFB9B0FF) : primary,
-          onPrimary: dark ? const Color(0xFF241A69) : Colors.white,
-          surface: dark ? const Color(0xFF14151F) : background,
-          onSurface: dark ? const Color(0xFFF1F1F8) : ink,
+          primary: dark ? const Color(0xFF84BDFF) : primary,
+          onPrimary: dark ? const Color(0xFF062B55) : Colors.white,
+          surface: dark ? const Color(0xFF0B1628) : background,
+          onSurface: dark ? const Color(0xFFE8F1FF) : ink,
           onSurfaceVariant: dark
-              ? const Color(0xFFADB0C2)
+              ? const Color(0xFFA8BCD5)
               : const Color(0xFF656A7A),
-          surfaceContainerLowest: dark ? const Color(0xFF1D1E2B) : Colors.white,
+          surfaceContainerLowest: dark ? const Color(0xFF12243B) : Colors.white,
           outlineVariant: dark
-              ? const Color(0xFF353747)
+              ? const Color(0xFF2B4565)
               : const Color(0xFFECECF4),
         );
     final base = ThemeData(
@@ -113,7 +113,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF242633) : background,
+        fillColor: dark ? const Color(0xFF1A304B) : background,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,

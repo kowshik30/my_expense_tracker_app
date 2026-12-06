@@ -146,7 +146,8 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
                 if (action == 'log' &&
                     entry.possibleDuplicate.isEmpty &&
                     entry.type != 'refund') {
-                  unawaited(widget.store.approve(entry));
+                  router.go('/edit/$id');
+                  return;
                 }
               }
             }
@@ -179,14 +180,17 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
         widget.store,
         entry.id.hashCode.abs() % 100000 + 500,
         'New transaction to review',
-        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Approve pannalama? Illa discard pannidu.',
+        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Choose Food, Snack, Groceries, Investment or Others below to add, or Reject.',
         payload: 'entry:${entry.id}',
         approval: true,
       );
     };
-    widget.store.onConfirmed = (entry) async {
+    widget.store.onConfirmed = (entry, newlyConfirmed) async {
       try {
-        await notifications.checkBudgets(widget.store);
+        await notifications.checkBudgets(
+          widget.store,
+          expense: newlyConfirmed ? entry : null,
+        );
       } catch (_) {
         await widget.store.updateSettings({
           'notificationError': 'Budget alert could not be delivered.',

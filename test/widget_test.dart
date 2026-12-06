@@ -41,6 +41,41 @@ void main() {
       expect(find.text('Monthly budget'), findsOneWidget);
     },
   );
+  testWidgets('detected payment requires choosing a category before adding', (
+    tester,
+  ) async {
+    await store.ingest(
+      Entry(
+        id: 'category-review',
+        amount: 24575,
+        merchant: 'TEST SHOP',
+        source: 'sms',
+      ),
+    );
+    await launch(tester);
+    await tester.tap(find.text('History').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Pending approvals'));
+    await tester.tap(find.text('Pending approvals'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose category'), findsOneWidget);
+    expect(find.text('245.75'), findsOneWidget);
+    await tester.tap(find.text('Add transaction'));
+    await tester.pumpAndSettle();
+    expect(store.entries.single.status, 'pending');
+    expect(find.text('Choose a category before adding'), findsOneWidget);
+    await tester.tap(find.text(store.categories['tea']!).first);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Add transaction'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pumpAndSettle();
+    expect(store.entries.single.status, 'confirmed');
+    expect(store.entries.single.category, 'tea');
+  });
   testWidgets('manual entry persists and immediately updates the dashboard', (
     tester,
   ) async {

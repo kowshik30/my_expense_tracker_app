@@ -40,6 +40,110 @@ void main() {
   });
   tearDown(() => store.dispose());
   test(
+    'Android payment alerts use the expanded native category notification',
+    () async {
+      const channel = MethodChannel('selavu/device');
+      MethodCall? shown;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            shown = call;
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+      final actual = NotificationService()..ready = true;
+      await actual.show(
+        store,
+        77,
+        'Payment detected',
+        'SHOP: ₹200.00. Choose a category.',
+        payload: 'entry:synthetic',
+        approval: true,
+      );
+      expect(shown?.method, 'showCategoryNotification');
+      expect(shown?.arguments['id'], 77);
+      expect(shown?.arguments['payload'], 'entry:synthetic');
+      expect(shown?.arguments['body'], contains('₹200.00'));
+    },
+  );
+  test('notification category actions add without opening a form and are idempotent', () async {
+    for (final choice in notificationCategories.entries) {
+      final id = 'inline-${choice.value}';
+      await store.ingest(
+        Entry(id: id, amount: 20000, merchant: id, source: 'sms'),
+      );
+      final added = await service.applyDetectionAction(
+        store,
+        'entry:$id',
+        'add_category',
+        choice.key,
+      );
+      expect(added!.status, 'confirmed');
+      expect(added.category, choice.value);
+      expect(
+        added.type,
+        choice.value == 'investments' ? 'investment' : 'expense',
+      );
+      expect(
+        await service.applyDetectionAction(
+          store,
+          'entry:$id',
+          'add_category',
+          choice.key,
+        ),
+        isNull,
+      );
+    }
+    expect(store.stats().monthlySpent, 80000);
+    await store.ingest(
+      Entry(id: 'inline-reject', amount: 10000, source: 'sms'),
+    );
+    await service.applyDetectionAction(
+      store,
+      'entry:inline-reject',
+      'reject',
+      null,
+    );
+    expect(store.entries.last.status, 'rejected');
+    await store.ingest(
+      Entry(id: 'invalid-choice', amount: 10000, source: 'sms'),
+    );
+    await expectLater(
+      service.applyDetectionAction(
+        store,
+        'entry:invalid-choice',
+        'add_category',
+        'Unknown',
+      ),
+      throwsStateError,
+    );
+    expect(store.entries.last.status, 'pending');
+  });
+  test(
+    'every new expense above the daily limit alerts without repeats on scans',
+    () async {
+      final date = DateTime(2026, 12, 6, 12);
+      for (final (id, amount) in [
+        ('first', 110000),
+        ('second', 1000),
+        ('third', 2000),
+      ]) {
+        final expense = Entry(id: id, amount: amount, date: date);
+        await store.save(expense);
+        final before = service.messages.length;
+        await service.checkBudgets(store, at: date, expense: expense);
+        expect(service.messages.length, before + 1);
+        await service.checkBudgets(store, at: date);
+        await service.checkBudgets(store, at: date, expense: expense);
+        expect(service.messages.length, before + 1);
+      }
+      expect(store.list('expenseAlerts').length, 3);
+      expect(service.messages.toSet().length, 3);
+    },
+  );
+  test(
     'privacy hides lock-screen details without replacing useful alert text',
     () async {
       const channel = MethodChannel(
@@ -68,7 +172,10 @@ void main() {
       expect(shown?.arguments['body'], 'SWIGGY: ₹350.50');
       final android = actual.details(approval: true, hidden: true).android!;
       expect(android.visibility, NotificationVisibility.private);
-      expect(android.actions!.map((a) => a.title), ['Approve', 'Discard']);
+      expect(android.actions!.map((a) => a.title), [
+        'Choose category & add',
+        'Reject',
+      ]);
       expect(actual.details().android!.actions, isNull);
     },
   );
@@ -97,12 +204,10 @@ void main() {
       }
       expect(service.messages.length, 4);
       expect(service.messages.toSet().length, 4);
-      expect(
-        service.messages.every((m) => m.startsWith('Innikki selavu:')),
-        true,
-      );
+      expect(service.messages.any((m) => m.contains('Innikki selavu:')), false);
       expect(store.list('alerts').length, 5);
-      expect(service.messages.last, contains('₹1,000.01'));
+      expect(service.messages.last, isNot(contains('Spent')));
+      expect(service.messages.last, isNot(contains('Remaining')));
     },
   );
   test('thresholds are emitted once even after expense changes', () async {

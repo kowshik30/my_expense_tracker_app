@@ -25,6 +25,22 @@ void main() {
     expect(store.categories.length, 26);
   });
   test(
+    'new expense callbacks distinguish additions and approval from edits',
+    () async {
+      final events = <bool>[];
+      store.onConfirmed = (_, isNew) async {
+        events.add(isNew);
+      };
+      await store.save(Entry(id: 'manual', amount: 12000));
+      await store.save(store.entries.single.copy()..amount = 13000);
+      await store.ingest(Entry(id: 'detected', amount: 14000, source: 'sms'));
+      await store.approve(store.entries.last);
+      await store.approve(store.entries.last);
+      await store.deleteEntry(store.entries.first);
+      expect(events, [true, false, true]);
+    },
+  );
+  test(
     'stale background settings preserve newer foreground permissions',
     () async {
       await store.updateSettings({'onboarded': true});
@@ -300,19 +316,16 @@ void main() {
     });
     expect(SmsTransactionParser().parse(text)?.amountPaise, 29900);
   });
-  test(
-    'notification catalog has at least 100 unique messages and dynamic figures',
-    () {
-      expect(
-        NotificationMessages.catalog.toSet().length,
-        greaterThanOrEqualTo(100),
-      );
-      final message = NotificationMessages.render(90, 9000, 10000);
-      expect(message, contains('₹90'));
-      expect(message, contains('₹100'));
-      expect(message, contains('₹10'));
-    },
-  );
+  test('notification catalog has at least 100 unique messages and no appended suffix', () {
+    expect(
+      NotificationMessages.catalog.toSet().length,
+      greaterThanOrEqualTo(100),
+    );
+    final message = NotificationMessages.render(90, 9000, 10000);
+    expect(NotificationMessages.catalog, contains(message));
+    expect(message, isNot(contains('Spent')));
+    expect(message, isNot(contains('Adutha selavu konjam yosichu')));
+  });
   test('Sheets row roundtrip preserves types and paise', () {
     final g = GoogleService(store);
     addTearDown(g.dispose);

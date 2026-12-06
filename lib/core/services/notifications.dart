@@ -1,5 +1,11 @@
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../database/app_database.dart';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -75,23 +81,51 @@ class NotificationMessages {
         : language == 'Tamil'
         ? tamil[i]
         : severityMessages[i][variant % severityMessages[i].length];
-    const suffix = [
-      'Review the next purchase.',
-      'Essentials first.',
-      'A short pause can help.',
-    ];
-    const tanglishSuffix = [
-      'Adutha selavu konjam yosichu pannu nanba.',
-      'Thevaiyana selavu mattum pannalaam.',
-      'Wallet-ku konjam rest kudu!',
-    ];
-    final endings =
-        language == 'Tanglish' &&
-            personality != 'Professional' &&
-            personality != 'English'
-        ? tanglishSuffix
-        : suffix;
-    return '$category: ${personality == 'Savage Tamil' ? 'Wallet-ku vacation approve pannalaama? ' : ''}$line ${endings[variant % endings.length]}\nSpent ${Money.formatPaise(spent)} · Limit ${Money.formatPaise(limit)} · Remaining ${Money.formatPaise(limit - spent)}';
+    return line;
+  }
+}
+
+const notificationCategories = <String, String>{
+  'Food': 'food',
+  'Snack': 'tea',
+  'Groceries': 'groceries',
+  'Investment': 'investments',
+  'Others': 'other',
+};
+
+@pragma('vm:entry-point')
+void notificationActionBackground(NotificationResponse response) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = LedgerStore(AppDatabase(), DeviceCipher());
+  final notifications = NotificationService();
+  try {
+    await store.open();
+    await notifications.initialize();
+    final added = await notifications.applyDetectionAction(
+      store,
+      response.payload,
+      response.actionId,
+      response.input,
+    );
+    if (added != null) await notifications.checkBudgets(store, expense: added);
+    if (response.id != null) {
+      await notifications.plugin.cancel(id: response.id!);
+    }
+    await const MethodChannel('selavu/device')
+        .invokeMethod<void>('smsScanFinished');
+  } catch (_) {
+    if (notifications.ready && response.id != null) {
+      await notifications.show(
+        store,
+        response.id!,
+        'Payment still needs review',
+        'Could not add this payment. Try a category again, or reject it.',
+        payload: response.payload,
+        approval: true,
+      );
+    }
+  } finally {
+    store.dispose();
   }
 }
 
@@ -111,7 +145,7 @@ class NotificationService {
               actions: [
                 DarwinNotificationAction.plain(
                   'log',
-                  'Approve',
+                  'Add',
                   options: {DarwinNotificationActionOption.foreground},
                 ),
                 DarwinNotificationAction.plain(
@@ -121,7 +155,7 @@ class NotificationService {
                 ),
                 DarwinNotificationAction.plain(
                   'reject',
-                  'Discard',
+                  'Reject',
                   options: {DarwinNotificationActionOption.foreground},
                 ),
                 DarwinNotificationAction.plain(
@@ -137,6 +171,7 @@ class NotificationService {
           requestSoundPermission: false,
         ),
       ),
+      onDidReceiveBackgroundNotificationResponse: notificationActionBackground,
       onDidReceiveNotificationResponse: (r) =>
           onOpen?.call(r.payload, r.actionId),
     );
@@ -205,14 +240,29 @@ class NotificationService {
       actions: approval
           ? const [
               AndroidNotificationAction(
-                'log',
-                'Approve',
-                showsUserInterface: true,
+                'add_category',
+                'Choose category & add',
+                showsUserInterface: false,
+                cancelNotification: false,
+                inputs: [
+                  AndroidNotificationActionInput(
+                    label: 'Choose category',
+                    choices: [
+                      'Food',
+                      'Snack',
+                      'Groceries',
+                      'Investment',
+                      'Others',
+                    ],
+                    allowFreeFormInput: false,
+                  ),
+                ],
               ),
               AndroidNotificationAction(
                 'reject',
-                'Discard',
-                showsUserInterface: true,
+                'Reject',
+                showsUserInterface: false,
+                cancelNotification: false,
               ),
             ]
           : null,
@@ -235,6 +285,20 @@ class NotificationService {
       return;
     }
     final hidden = store.settings['hideSensitive'] == true;
+    if (approval &&
+        payload?.startsWith('entry:') == true &&
+        !store.demo &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      await const MethodChannel('selavu/device')
+          .invokeMethod<void>('showCategoryNotification', {
+            'id': id,
+            'payload': payload,
+            'title': title,
+            'body': body,
+            'hidden': hidden,
+          });
+      return;
+    }
     await plugin.show(
       id: id,
       title: title,
@@ -248,7 +312,49 @@ class NotificationService {
     );
   }
 
-  Future<void> checkBudgets(LedgerStore store, {DateTime? at}) async {
+  Future<Entry?> applyDetectionAction(
+    LedgerStore store,
+    String? payload,
+    String? action,
+    String? choice,
+  ) async {
+    if (payload == null || !payload.startsWith('entry:')) {
+      throw StateError('Missing transaction');
+    }
+    return store.db.transaction(() async {
+      await store.reload();
+      final entry = store.entries
+          .where((e) => e.id == payload.substring(6))
+          .firstOrNull;
+      if (entry == null ||
+          entry.deleted ||
+          !['pending', 'later'].contains(entry.status)) {
+        return null;
+      }
+      if (action == 'reject') {
+        await store.reject(entry);
+        return null;
+      }
+      final category = notificationCategories[choice];
+      if (action != 'add_category' || category == null) {
+        throw StateError('Choose one of the five categories');
+      }
+      final reviewed = entry.copy()..category = category;
+      if (category == 'investments') {
+        reviewed.type = 'investment';
+      } else if (reviewed.type == 'investment') {
+        reviewed.type = 'expense';
+      }
+      await store.approve(reviewed);
+      return store.entries.firstWhere((e) => e.id == reviewed.id);
+    });
+  }
+
+  Future<void> checkBudgets(
+    LedgerStore store, {
+    DateTime? at,
+    Entry? expense,
+  }) async {
     if (!ready ||
         store.settings['notifications'] != true ||
         store.settings['personality'] == 'Silent mode') {
@@ -288,10 +394,20 @@ class NotificationService {
                 true,
           )
           .toList();
-      if (unseen.isEmpty) continue;
+      final expenseKey = '${p.key}:expense:${expense?.id}';
+      final overLimitExpense =
+          p.key.startsWith('day:') &&
+          spent > limit &&
+          expense != null &&
+          expense.confirmed &&
+          !expense.deleted &&
+          expense.type == 'expense' &&
+          dayKey(expense.date) == dayKey(now) &&
+          store.documents['expenseAlerts']?.containsKey(expenseKey) != true;
+      if (unseen.isEmpty && !overLimitExpense) continue;
       // A large payment can cross several thresholds: send the most relevant
       // alert once and remember every crossed threshold to avoid a burst.
-      final threshold = unseen.last;
+      final threshold = overLimitExpense ? 101 : unseen.last;
       {
         final recent = List<int>.from(
           store.settings['recentMessages'] as List? ?? [],
@@ -320,6 +436,11 @@ class NotificationService {
             variant: variants,
           ),
         );
+        if (overLimitExpense) {
+          await store.put('expenseAlerts', expenseKey, {
+            'expenseId': expense.id,
+          }, queue: false);
+        }
         for (final crossed in unseen) {
           await store.put('alerts', '${p.key}:$crossed', {
             'threshold': crossed,
