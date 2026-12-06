@@ -32,7 +32,7 @@ void backgroundDispatcher() {
         store,
         entry.id.hashCode.abs() % 100000 + 500,
         'New transaction to review',
-        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Account-la add pannalama?',
+        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Approve pannalama? Illa discard pannidu.',
         payload: 'entry:${entry.id}',
         approval: true,
       );

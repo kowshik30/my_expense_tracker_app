@@ -284,7 +284,7 @@ class LedgerStore extends ChangeNotifier {
   Future<void> reject(Entry entry) => save(entry.copy()..status = 'rejected');
   Future<void> ingest(
     Entry detected, {
-    bool notify = true,
+    bool notify = false,
   }) => db.transaction(() async {
     final persisted = await db
         .customSelect(

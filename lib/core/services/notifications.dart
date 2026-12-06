@@ -80,7 +80,18 @@ class NotificationMessages {
       'Essentials first.',
       'A short pause can help.',
     ];
-    return '$category: ${personality == 'Savage Tamil' ? 'Wallet-ku vacation approve pannalaama? ' : ''}$line ${suffix[variant % suffix.length]}\nSpent ${Money.formatPaise(spent)} · Limit ${Money.formatPaise(limit)} · Remaining ${Money.formatPaise(limit - spent)}';
+    const tanglishSuffix = [
+      'Adutha selavu konjam yosichu pannu nanba.',
+      'Thevaiyana selavu mattum pannalaam.',
+      'Wallet-ku konjam rest kudu!',
+    ];
+    final endings =
+        language == 'Tanglish' &&
+            personality != 'Professional' &&
+            personality != 'English'
+        ? tanglishSuffix
+        : suffix;
+    return '$category: ${personality == 'Savage Tamil' ? 'Wallet-ku vacation approve pannalaama? ' : ''}$line ${endings[variant % endings.length]}\nSpent ${Money.formatPaise(spent)} · Limit ${Money.formatPaise(limit)} · Remaining ${Money.formatPaise(limit - spent)}';
   }
 }
 
@@ -100,7 +111,7 @@ class NotificationService {
               actions: [
                 DarwinNotificationAction.plain(
                   'log',
-                  'Log Expense',
+                  'Approve',
                   options: {DarwinNotificationActionOption.foreground},
                 ),
                 DarwinNotificationAction.plain(
@@ -110,7 +121,7 @@ class NotificationService {
                 ),
                 DarwinNotificationAction.plain(
                   'reject',
-                  'Reject',
+                  'Discard',
                   options: {DarwinNotificationActionOption.foreground},
                 ),
                 DarwinNotificationAction.plain(
@@ -176,46 +187,40 @@ class NotificationService {
         : await android.areNotificationsEnabled() ?? false;
   }
 
-  NotificationDetails details({bool approval = false, bool hidden = false}) =>
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          approval ? 'expense_transactions_v2' : 'selavu_budget',
-          approval ? 'Detected transactions' : 'Budget updates',
-          channelDescription: 'User-controlled spending updates',
-          importance: approval ? Importance.high : Importance.defaultImportance,
-          priority: approval ? Priority.high : Priority.defaultPriority,
-          visibility: hidden
-              ? NotificationVisibility.secret
-              : NotificationVisibility.private,
-          actions: approval
-              ? const [
-                  AndroidNotificationAction(
-                    'log',
-                    'Log Expense',
-                    showsUserInterface: true,
-                  ),
-                  AndroidNotificationAction(
-                    'edit',
-                    'Edit & Log',
-                    showsUserInterface: true,
-                  ),
-                  AndroidNotificationAction(
-                    'reject',
-                    'Reject',
-                    showsUserInterface: true,
-                  ),
-                  AndroidNotificationAction(
-                    'later',
-                    'Review Later',
-                    showsUserInterface: true,
-                  ),
-                ]
-              : null,
-        ),
-        iOS: DarwinNotificationDetails(
-          categoryIdentifier: approval ? 'approval' : null,
-        ),
-      );
+  NotificationDetails details({
+    bool approval = false,
+    bool hidden = false,
+    String? body,
+  }) => NotificationDetails(
+    android: AndroidNotificationDetails(
+      approval ? 'expense_transactions_v2' : 'expense_budget_v2',
+      approval ? 'Detected transactions' : 'Budget updates',
+      channelDescription: 'User-controlled spending updates',
+      importance: Importance.high,
+      priority: Priority.high,
+      styleInformation: body == null ? null : BigTextStyleInformation(body),
+      visibility: hidden
+          ? NotificationVisibility.private
+          : NotificationVisibility.public,
+      actions: approval
+          ? const [
+              AndroidNotificationAction(
+                'log',
+                'Approve',
+                showsUserInterface: true,
+              ),
+              AndroidNotificationAction(
+                'reject',
+                'Discard',
+                showsUserInterface: true,
+              ),
+            ]
+          : null,
+    ),
+    iOS: DarwinNotificationDetails(
+      categoryIdentifier: approval ? 'approval' : null,
+    ),
+  );
   Future<void> show(
     LedgerStore store,
     int id,
@@ -232,9 +237,13 @@ class NotificationService {
     final hidden = store.settings['hideSensitive'] == true;
     await plugin.show(
       id: id,
-      title: hidden ? 'My Expense Tracker update' : title,
-      body: hidden ? 'Open My Expense Tracker to review.' : body,
-      notificationDetails: details(approval: approval, hidden: hidden),
+      title: title,
+      body: body,
+      notificationDetails: details(
+        approval: approval,
+        hidden: hidden,
+        body: body,
+      ),
       payload: payload,
     );
   }
@@ -263,14 +272,27 @@ class NotificationService {
     for (final p in periods.entries) {
       final (spent, limit) = p.value;
       if (limit <= 0) continue;
-      for (final threshold in store.budgets.thresholds) {
-        final key = '${p.key}:$threshold';
-        if ((threshold == 101
-                ? spent <= limit
-                : spent * 100 < limit * threshold) ||
-            store.documents['alerts']?.containsKey(key) == true) {
-          continue;
-        }
+      final reached =
+          store.budgets.thresholds
+              .where(
+                (threshold) => threshold == 101
+                    ? spent > limit
+                    : spent * 100 >= limit * threshold,
+              )
+              .toList()
+            ..sort();
+      final unseen = reached
+          .where(
+            (threshold) =>
+                store.documents['alerts']?.containsKey('${p.key}:$threshold') !=
+                true,
+          )
+          .toList();
+      if (unseen.isEmpty) continue;
+      // A large payment can cross several thresholds: send the most relevant
+      // alert once and remember every crossed threshold to avoid a burst.
+      final threshold = unseen.last;
+      {
         final recent = List<int>.from(
           store.settings['recentMessages'] as List? ?? [],
         );
@@ -282,7 +304,9 @@ class NotificationService {
         await show(
           store,
           Random().nextInt(1 << 30),
-          'Budget update',
+          p.key.startsWith('day:')
+              ? 'Daily budget · ${threshold > 100 ? 'limit crossed' : '$threshold% reached'}'
+              : 'Budget · ${threshold > 100 ? 'limit crossed' : '$threshold% reached'}',
           NotificationMessages.render(
             threshold,
             spent,
@@ -290,11 +314,17 @@ class NotificationService {
             language: store.settings['language'] as String? ?? 'Tanglish',
             personality:
                 store.settings['personality'] as String? ?? 'Friendly Tamil',
-            category: p.key.split(':').first,
+            category: p.key.startsWith('day:')
+                ? 'Innikki selavu'
+                : p.key.split(':').first,
             variant: variants,
           ),
         );
-        await store.put('alerts', key, {'threshold': threshold}, queue: false);
+        for (final crossed in unseen) {
+          await store.put('alerts', '${p.key}:$crossed', {
+            'threshold': crossed,
+          }, queue: false);
+        }
         await store.updateSettings({
           'recentMessages': [
             ...recent,
@@ -373,10 +403,10 @@ class NotificationService {
     final hidden = store.settings['hideSensitive'] == true;
     await plugin.zonedSchedule(
       id: id,
-      title: hidden ? 'My Expense Tracker reminder' : title,
-      body: hidden ? 'Open the app to review.' : body,
+      title: title,
+      body: body,
       scheduledDate: date,
-      notificationDetails: details(hidden: hidden),
+      notificationDetails: details(hidden: hidden, body: body),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: repeat,
       payload: payload,

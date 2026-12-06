@@ -123,7 +123,9 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
     if (Platform.isAndroid || Platform.isIOS) {
       try {
         await notifications.initialize(
-          onOpen: (payload, action) {
+          onOpen: (payload, action) async {
+            await widget.store.reload();
+            if (!mounted) return;
             if (payload?.startsWith('entry:') == true) {
               final id = payload!.substring(6);
               if (action == 'edit') {
@@ -177,7 +179,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
         widget.store,
         entry.id.hashCode.abs() % 100000 + 500,
         'New transaction to review',
-        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Account-la add pannalama?',
+        '${entry.merchant}: ${Money.formatPaise(entry.amount)}. Approve pannalama? Illa discard pannidu.',
         payload: 'entry:${entry.id}',
         approval: true,
       );

@@ -707,7 +707,7 @@ class GoogleService {
         if (parsed != null) {
           final entry = parsed.toEntry(source: 'email', sourceId: '${m['id']}');
           entry.category = store.suggest(entry.merchant);
-          await store.ingest(entry);
+          await store.ingest(entry, notify: true);
         }
       }
       page = list['nextPageToken'] as String?;

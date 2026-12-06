@@ -355,7 +355,7 @@ class SettingsPage extends StatelessWidget {
           ], 'Friendly Tamil'),
           toggle(
             'hideSensitive',
-            'Hide sensitive notification content',
+            'Hide notification details on lock screen',
             defaultValue: true,
           ),
           toggle(

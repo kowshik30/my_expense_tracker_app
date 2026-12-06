@@ -18,7 +18,7 @@ const severityMessages = <List<String>>[
     'Fifty percent selavu. Remaining fifty-ku hero entry kudu.',
   ],
   [
-    'Mukkaal budget mudinjudhu. Meedhi quarter-ku VIP protection!',
+    'Dei already romba selavu pannita! Mukkal budget pochu, konjam control pannu.',
     'Budget bus last few seats. Essentials-ku reserve pannu.',
     'Wallet-ku overtime venam. Next order yosichu podu.',
     'Selavu score seventy-five. Savings team-ku chance kudu.',
