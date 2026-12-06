@@ -47,7 +47,7 @@ void backgroundDispatcher() {
       );
       google = GoogleService(store);
       if (!smsTask &&
-          store.settings['googleConnected'] == true &&
+          google.sheetsConnected &&
           store.settings['spreadsheetId'] != null) {
         try {
           await google.sync(background: true);

@@ -158,7 +158,9 @@ class SettingsPage extends StatelessWidget {
             leading: const Icon(Icons.cloud_sync_outlined),
             title: const AppText('Google account & Sheets sync'),
             subtitle: AppText(
-              s['googleConnected'] == true
+              s['sheetsWebAppEnabled'] == true
+                  ? 'Connected through your Sheets web app'
+                  : s['googleConnected'] == true
                   ? '${s['googleEmail']}'
                   : 'Optional · works offline without Google',
             ),
@@ -564,6 +566,48 @@ class _SyncPageState extends State<SyncPage> {
       title: 'Google & Sheets synchronization',
       children: [
         if (busy) const LinearProgressIndicator(),
+        const AppText('Use your spreadsheet template'),
+        const AppText(
+          'Import the supplied template into Google Sheets, deploy its Apps Script connector, then enter the web app URL and private sync key here. Google sign-in in the app is optional.',
+        ),
+        FilledButton.icon(
+          icon: const Icon(Icons.link),
+          label: AppText(
+            g.webAppConnected
+                ? 'Change Sheets web app'
+                : 'Connect Sheets web app',
+          ),
+          onPressed: busy || store.demo
+              ? null
+              : () async {
+                  final values = await fieldsDialog(
+                    context,
+                    'Connect Sheets web app',
+                    {
+                      'url': 'Web app URL ending in /exec',
+                      'key': 'Private sync key',
+                    },
+                    initial: {'url': s['sheetsWebAppUrl'] as String? ?? ''},
+                    obscureKeys: {'key'},
+                  );
+                  if (values != null && mounted) {
+                    await action(
+                      () => g.connectWebApp(values['url']!, values['key']!),
+                    );
+                  }
+                },
+        ),
+        if (g.webAppConnected) ...[
+          const AppText(
+            'Connected through your private Sheets web app. Synchronize now to upload queued records or Restore & reconcile to retrieve records.',
+          ),
+          TextButton(
+            onPressed: busy ? null : () => action(g.disconnectWebApp),
+            child: const AppText('Disconnect Sheets web app'),
+          ),
+        ],
+        const Divider(),
+        const AppText('Optional Google OAuth connection'),
         AppText(
           s['googleConnected'] == true
               ? 'Connected: ${s['googleEmail']}'
@@ -582,7 +626,11 @@ class _SyncPageState extends State<SyncPage> {
           child: const AppText('Connect optional Gmail read access'),
         ),
         OutlinedButton(
-          onPressed: busy
+          onPressed:
+              busy ||
+                  store.demo ||
+                  g.webAppConnected ||
+                  s['googleConnected'] != true
               ? null
               : () => action(() async {
                   await g.createSpreadsheet();
@@ -590,7 +638,11 @@ class _SyncPageState extends State<SyncPage> {
           child: const AppText('Create expense spreadsheet'),
         ),
         OutlinedButton(
-          onPressed: busy
+          onPressed:
+              busy ||
+                  store.demo ||
+                  g.webAppConnected ||
+                  s['googleConnected'] != true
               ? null
               : () => action(() async {
                   final r = await fieldsDialog(
@@ -603,6 +655,10 @@ class _SyncPageState extends State<SyncPage> {
           child: const AppText('Select existing spreadsheet'),
         ),
         AppText('Spreadsheet: ${s['spreadsheetId'] ?? 'None selected'}'),
+        if (!g.sheetsConnected)
+          const AppText(
+            'Connect your Sheets web app, or connect Google to create/select a spreadsheet. Local tracking and SMS do not need a spreadsheet.',
+          ),
         TextButton(
           onPressed: s['spreadsheetId'] == null
               ? null
@@ -618,11 +674,15 @@ class _SyncPageState extends State<SyncPage> {
           spacing: 8,
           children: [
             FilledButton(
-              onPressed: busy ? null : () => action(() => g.sync()),
+              onPressed:
+                  busy || !g.sheetsConnected || s['spreadsheetId'] == null
+                  ? null
+                  : () => action(() => g.sync()),
               child: const AppText('Synchronize now'),
             ),
             OutlinedButton(
-              onPressed: busy
+              onPressed:
+                  busy || !g.sheetsConnected || s['spreadsheetId'] == null
                   ? null
                   : () => action(() async {
                       if (await confirm(
@@ -670,7 +730,9 @@ class _SyncPageState extends State<SyncPage> {
         const AppText('Gmail transaction import'),
         for (final d in [7, 30, 90])
           OutlinedButton(
-            onPressed: busy ? null : () => action(() => g.scanGmail(days: d)),
+            onPressed: busy || s['gmailEnabled'] != true
+                ? null
+                : () => action(() => g.scanGmail(days: d)),
             child: AppText('Scan last $d days'),
           ),
         SwitchListTile(
@@ -738,7 +800,7 @@ class _SyncPageState extends State<SyncPage> {
           ),
         ),
         const AppText(
-          'OAuth clients must be configured for your application ID and signing certificates. Gmail may require Google verification. No raw email bodies or SMS text are uploaded. Background work is best effort and may require reconnecting after authorization expires.',
+          'The Sheets web app needs no OAuth client ID in this app. Gmail still requires its separate Google OAuth setup. No raw email bodies, SMS text or receipt images are uploaded. Background work is best effort.',
         ),
       ],
     );

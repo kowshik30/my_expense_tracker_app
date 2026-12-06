@@ -1,4 +1,5 @@
 import 'finance_tools.dart';
+import 'sheets_web_app.dart';
 
 import 'dart:convert';
 
@@ -24,6 +25,43 @@ class GoogleService {
   bool busy = false;
   String? cachedToken;
   DateTime? tokenExpiry;
+  bool get webAppConnected => store.settings['sheetsWebAppEnabled'] == true;
+  bool get sheetsConnected =>
+      webAppConnected || store.settings['googleConnected'] == true;
+
+  Future<void> connectWebApp(String url, String key) async {
+    if (store.demo) {
+      throw StateError('Exit demo mode before connecting a real spreadsheet');
+    }
+    final endpoint = SheetsWebApp.endpoint(url).toString();
+    final info = await SheetsWebApp.call(client, endpoint, key, {
+      'operation': 'info',
+    });
+    final id = info['spreadsheetId'];
+    if (info['protocol'] != 1 ||
+        id is! String ||
+        !RegExp(r'^[A-Za-z0-9_-]{10,}$').hasMatch(id)) {
+      throw StateError('The connector did not return a valid spreadsheet');
+    }
+    await secure.write(key: 'sheets_web_app_key', value: key.trim());
+    await store.updateSettings({
+      'sheetsWebAppEnabled': true,
+      'sheetsWebAppUrl': endpoint,
+      'spreadsheetId': id,
+      'syncError': '',
+    });
+    featureTabsReady = null;
+  }
+
+  Future<void> disconnectWebApp() async {
+    await secure.delete(key: 'sheets_web_app_key');
+    await store.updateSettings({
+      'sheetsWebAppEnabled': false,
+      'sheetsWebAppUrl': null,
+    });
+    featureTabsReady = null;
+  }
+
   static final tabs = [
     'Transactions',
     'Categories',
@@ -85,6 +123,11 @@ class GoogleService {
   }
 
   Future<String> token({bool background = false}) async {
+    if (store.settings['googleConnected'] != true) {
+      throw StateError(
+        'Connect Google for Sheets in Settings before using Google services. Local tracking does not require Google.',
+      );
+    }
     if (cachedToken != null &&
         tokenExpiry != null &&
         tokenExpiry!.isAfter(DateTime.now())) {
@@ -116,6 +159,37 @@ class GoogleService {
     Object? body,
     bool background = false,
   }) async {
+    final target = Uri.parse(url);
+    if (webAppConnected && target.host == 'sheets.googleapis.com') {
+      final id = store.settings['spreadsheetId'] as String?;
+      final prefix = '/v4/spreadsheets/$id';
+      if (id == null ||
+          !(target.path == prefix ||
+              target.path.startsWith('$prefix/') ||
+              target.path == '$prefix:batchUpdate')) {
+        throw StateError(
+          'Use the spreadsheet attached to this web app. Disconnect it to use Google OAuth instead.',
+        );
+      }
+      final key = await secure.read(key: 'sheets_web_app_key');
+      if (key == null) {
+        throw StateError(
+          'Reconnect the Sheets web app and enter its private sync key on this device.',
+        );
+      }
+      return SheetsWebApp.call(
+        client,
+        store.settings['sheetsWebAppUrl'] as String,
+        key,
+        {
+          'operation': 'sheets',
+          'spreadsheetId': id,
+          'method': method,
+          'resource': target.path.substring(prefix.length),
+          'body': body,
+        },
+      );
+    }
     final req = http.Request(method, Uri.parse(url));
     req.headers.addAll({
       'Authorization': 'Bearer ${await token(background: background)}',

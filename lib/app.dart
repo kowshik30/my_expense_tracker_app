@@ -262,7 +262,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
   }
 
   Future<void> syncQuietly() async {
-    if (widget.store.settings['googleConnected'] != true ||
+    if (!google.sheetsConnected ||
         widget.store.settings['spreadsheetId'] == null) {
       return;
     }

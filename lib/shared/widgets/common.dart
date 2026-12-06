@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../repositories/ledger_store.dart';
 import '../../core/services/google_service.dart';
 import '../../core/services/notifications.dart';
+import '../../core/services/action_error.dart';
 
 class LedgerScope extends InheritedNotifier<LedgerStore> {
   const LedgerScope({
@@ -34,17 +35,8 @@ Future<void> perform(
     }
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: AppText(
-            error is FormatException
-                ? error.message
-                : error is StateError
-                ? error.message
-                : 'Unable to complete this action. Check permissions, connectivity, and setup.',
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: AppText(actionErrorMessage(error))));
     }
   }
 }
@@ -77,6 +69,7 @@ Future<Map<String, String>?> fieldsDialog(
   String title,
   Map<String, String> fields, {
   Map<String, String> initial = const {},
+  Set<String> obscureKeys = const {},
 }) async {
   final controllers = {
     for (final f in fields.entries)
@@ -97,6 +90,9 @@ Future<Map<String, String>?> fieldsDialog(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: TextField(
                     controller: controllers[f.key],
+                    obscureText: obscureKeys.contains(f.key),
+                    autocorrect: !obscureKeys.contains(f.key),
+                    enableSuggestions: !obscureKeys.contains(f.key),
                     decoration: InputDecoration(labelText: f.value),
                     keyboardType:
                         ['amount', 'target', 'saved', 'limit'].contains(f.key)

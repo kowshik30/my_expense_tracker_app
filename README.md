@@ -39,6 +39,8 @@ The debug APK is `build/app/outputs/flutter-apk/app-debug.apk`.
 
 ## Google Cloud and OAuth setup
 
+**Simpler Sheets option:** use the downloadable template and Apps Script connector under [`outputs/sheets-sync/`](outputs/sheets-sync/). Follow [SETUP.md](outputs/sheets-sync/SETUP.md), deploy the script in your own Google account, then use **Settings → Google account & Sheets sync → Connect Sheets web app** with the `/exec` URL and private sync key. This needs no OAuth client ID in the Android app. The OAuth setup below remains available and is still required for Gmail import.
+
 1. Create a Google Cloud project and enable **Google Sheets API** and, optionally, **Gmail API**.
 2. Configure the OAuth consent screen, privacy-policy URL, support address, and test users. Request only the scopes used: `https://www.googleapis.com/auth/spreadsheets` and optional `https://www.googleapis.com/auth/gmail.readonly`. Public Gmail access can require Google's restricted-scope verification and any applicable assessment.
 3. Create an Android OAuth client for the current application ID `com.example.my_expense_tracker` and the signing certificate SHA-1. Obtain fingerprints with `cd android && ./gradlew signingReport`. Register the production signing fingerprint separately.
@@ -53,6 +55,12 @@ The debug APK is `build/app/outputs/flutter-apk/app-debug.apk`.
 7. Use synthetic transactions to test create/edit/delete/retry/restore and external edits before relying on a live financial ledger. Only confirmed records are uploaded. Rejected and unapproved detections stay local.
 
 Access tokens are stored with Flutter Secure Storage; refresh authorization is managed by the platform Google SDK. Background access can expire and cannot prompt interactively; reconnect in the foreground when requested. No client secret, service-account key, or private signing key belongs in Dart source or assets.
+
+### Google setup troubleshooting
+
+The 1.1.0+7 APK was built without `GOOGLE_SERVER_CLIENT_ID`; it cannot connect to Google until a configured build is provided. This project does not include a `google-services.json` fallback. Create the Web OAuth client in your own Google Cloud project, enable Sheets API (and Gmail API if needed), and register an Android OAuth client for `com.example.my_expense_tracker` with release SHA-1 `9F:F0:1B:40:01:EF:69:9C:DC:31:9F:37:C7:F1:45:6D:75:FF:3F:CC`. If the consent screen is in testing, add your Google email as a test user.
+
+Build with `ORG_GRADLE_PROJECT_enableSms=true flutter build apk --release --target=lib/main.dart --dart-define=GOOGLE_SERVER_CLIENT_ID=YOUR_WEB_CLIENT_ID.apps.googleusercontent.com`. The Web client ID is public configuration; never provide a client secret. Connect Google in Settings, then create/select a spreadsheet, then synchronize. Local manual tracking, receipt scanning, SMS and budget alerts do not require Sheets or Google sign-in. The setup UI now disables dependent actions until the relevant Google connection exists and shows configuration-specific errors instead of masking Google sign-in failures.
 
 ## SMS permissions and distribution
 
@@ -168,7 +176,7 @@ Exact supplied-format regression coverage uses masked Canara `Acct ... Dr. INR 1
 Final signed Android acceptance checks passed: a Canara-style Dr debit created a detection notification; approval triggered the daily-limit alert, whose tap opened the dashboard rather than approvals. Both a multiline HDFC Sent debit and an HDFC Cr credit posted detection notifications while the app remained on the launcher.
 
 
-## Additional features — emulator review pending
+## Additional features — 1.1.0+7
 
 Existing functionality is retained. Home still contains only today's spending donut, the current month's chart and Add Expense. The four navigation tabs remain Home, History, Budgets and Settings. The existing blue dark theme is kept.
 
@@ -208,3 +216,27 @@ ORG_GRADLE_PROJECT_enableSms=true flutter drive --driver=test_driver/features_dr
 The on-device walkthrough checks every requested screen, actual offline OCR extraction and receipt approval, navigation, Home's minimal layout and dark mode. Unit/widget tests also cover financial calculations, camera denial, crop/rotate, migration, backup, recurrence, EMI matching, splits/settlements, notification configuration and synchronization. Per the supplied specification: **Do not generate the final release APK until the emulator UI is approved.** The feature work is being delivered as a debug preview for that review.
 
 Final feature verification: **126 unit/widget tests passed**, `flutter analyze` reported no issues, formatting completed, and `git diff --check` passed. The Android emulator integration walkthrough passed and produced all eleven screenshots above. Receipt OCR was exercised with airplane mode enabled, including total and tax extraction and explicit approval before saving. No new release APK was generated for this feature update. Live personal-account Google synchronization and iOS device acceptance remain unverified as described above.
+
+### Approved release
+
+The user explicitly approved the emulator UI and authorized the release build. Version **1.1.0+7** was built from `lib/main.dart` with `ORG_GRADLE_PROJECT_enableSms=true flutter build apk --release --target=lib/main.dart`. The signed APK is at `build/app/outputs/flutter-apk/app-sms-release.apk` (also `app-release.apk`); its SHA-256 checksum is in `app-sms-release.apk.sha256`. Its signing certificate matches the previous release, and its manifest includes READ_SMS and RECEIVE_SMS. Install over the existing app without uninstalling to retain local data. The debug preview remains separate and production cannot enable the isolated demo seed.
+
+Final release analysis is clean and all 126 tests passed after repairing the SMS parser's missing compatibility methods. The earlier review-pending notes above document the preview stage; the release is now authorized and generated. Live Google account synchronization and iOS device acceptance remain unverified.
+
+The signed APK installed successfully as an in-place update on the isolated Android emulator and launched with Android reporting `Status: ok`.
+
+### Template and Apps Script connector — 1.1.1+8
+
+The app accepts a deployed Google Apps Script web app URL and private sync key as an alternative Sheets transport. It reuses the existing transaction/supporting-record synchronization, offline queue, retry handling, deletion markers and conflict review. Foreground and optional background sync recognize either connection. Gmail continues to use OAuth separately.
+
+The deliverables are [My-Expense-Tracker-Template.xlsx](outputs/sheets-sync/My-Expense-Tracker-Template.xlsx), [Code.gs](outputs/sheets-sync/Code.gs), and [SETUP.md](outputs/sheets-sync/SETUP.md). The template includes the exact fourteen app data tabs and an import/setup guide, with no demo financial records. The script initializes missing tabs/headers while preserving existing data, authenticates each request, restricts operations to the attached spreadsheet and known schema, rejects invalid batches before writing, serializes requests with a script lock, and escapes formula-like text. Keys remain in Script Properties and Android secure storage, separate from ledger backups. A restored device must enter its key again.
+
+Run local connector contract checks with `node tools/sheets_connector/connector.test.mjs` and app checks with `flutter test test/sheets_web_app_test.dart`. The local tests simulate the web app; actual deployment, consent and live cloud synchronization require the user's own URL. No website is created by this update; a later website needs a server-side adapter or Apps Script-hosted frontend to keep the key private and handle browser restrictions.
+
+Verification: 133 unit/widget tests passed; final analysis reported no issues; the Android connection-form walkthrough passed, including the masked private-key field and cancellation without modifying records. The fifteen-sheet workbook was exported and visually reviewed. Connector contract tests cover authentication, RAW writes and formula-like text, idempotent retries, schema/range validation, locking, setup preservation and explicit cloud clearing. The signed 1.1.1+8 APK retains the production application ID, signing identity and SMS permissions. The delivery bundle is `outputs/sheets-sync/My-Expense-Tracker-Package.zip`.
+
+Connector setup fix: `setupTemplate` now displays connection details with a non-blocking modeless HTML window instead of `Ui.alert`, which suspended execution until dismissed in the spreadsheet tab. Setup also reads the tab inventory once and skips repeated formatting. Existing rows and keys are preserved. Regression checks verify that setup returns without a blocking alert and does not reformat the imported tabs. Only Code.gs needs updating; the APK and workbook remain compatible.
+
+Connector revision `2026-12-06.3` adds `diagnoseSetup` for safe editor-side setup checks and controlled error codes for missing tabs, header mismatches and spreadsheet access failures. Browser GET identifies the deployed revision without exposing records or keys. Diagnostic regression checks verify missing/incorrect headers are detected and private keys and spreadsheet IDs are absent from logs. Saving Code.gs must be followed by deploying a new version for `/exec` to use the update.
+
+Revision `2026-12-06.4` fixes synchronization after a successful connection: Dart's URI path retains escaped reserved characters in ranges such as `Categories!A2%3AF`; the connector now decodes a range once before applying the schema allowlist. A replay of 50 requests captured from the real app service test reproduced the failure before the fix and passed afterward. Encoded quotes, spaces and colons have regression coverage, and encoded unknown sheet names remain rejected. Updating and redeploying Code.gs is sufficient; the Android APK and existing key remain compatible.
