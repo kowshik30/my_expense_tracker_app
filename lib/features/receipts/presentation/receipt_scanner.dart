@@ -380,7 +380,10 @@ class _ReceiptApprovalPageState extends State<ReceiptApprovalPage> {
             ? 'Uncertain — please verify'
             : null,
         suffixIcon: widget.draft.uncertain.contains(key)
-            ? const Icon(Icons.warning_amber, color: Colors.orange)
+            ? Icon(
+                Icons.warning_amber,
+                color: Theme.of(context).colorScheme.tertiary,
+              )
             : null,
       ),
       validator: (v) {

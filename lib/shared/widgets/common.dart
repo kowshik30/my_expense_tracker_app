@@ -201,8 +201,8 @@ Future<T?> openPage<T>(BuildContext context, Widget page) => Navigator.push<T>(
     ),
   ),
 );
-Color budgetColor(int spent, int limit) => spent >= limit
-    ? const Color(0xFFA4546D)
+Color budgetColor(BuildContext context, int spent, int limit) => spent >= limit
+    ? Theme.of(context).colorScheme.error
     : spent * 100 >= limit * 75
-    ? const Color(0xFF8B663C)
-    : const Color(0xFF3E6C5C);
+    ? Theme.of(context).colorScheme.tertiary
+    : Theme.of(context).colorScheme.primary;

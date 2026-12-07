@@ -167,7 +167,12 @@ class _SecurityGateState extends State<SecurityGate>
                     child: const Text('Use biometrics'),
                   ),
                 if (error.isNotEmpty)
-                  Text(error, style: const TextStyle(color: Colors.red)),
+                  Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
               ],
             ),
           ),

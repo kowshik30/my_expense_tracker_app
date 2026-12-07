@@ -1,1 +1,1 @@
-<resources><color name="selavu_brand">#79649D</color><color name="expense_background">#211D29</color></resources>
+<resources><color name="selavu_brand">@color/emerald_light_primary</color><color name="expense_background">@color/emerald_dark_background</color></resources>

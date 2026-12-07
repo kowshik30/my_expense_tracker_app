@@ -176,9 +176,9 @@ class _AffordabilityPageState extends State<AffordabilityPage> {
               leading: Icon(
                 Icons.circle,
                 color: switch (impact.level) {
-                  'green' => Colors.green,
-                  'orange' => Colors.orange,
-                  _ => Colors.red,
+                  'green' => Theme.of(context).colorScheme.primary,
+                  'orange' => Theme.of(context).colorScheme.tertiary,
+                  _ => Theme.of(context).colorScheme.error,
                 },
               ),
               title: Text(

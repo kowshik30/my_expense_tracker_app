@@ -82,6 +82,7 @@ void backgroundDispatcher() {
         await const MethodChannel(
           'selavu/device',
         ).invokeMethod<void>('updateWidget', {
+          'theme': store.settings['theme'] ?? 'Light',
           'day': dayKey(stats.now),
           'today': visible
               ? 'Today: ${Money.formatPaise(stats.todaySpent)}'

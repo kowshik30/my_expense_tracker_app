@@ -1,8 +1,8 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp" android:background="#FDFCFF">
-  <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="My Expense Tracker" android:textSize="12sp" android:textStyle="bold" android:textColor="#3C3448"/>
-  <TextView android:id="@+id/widget_today" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="#3C3448"/>
-  <TextView android:id="@+id/widget_remaining" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#3C3448"/>
-  <TextView android:id="@+id/widget_monthly" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#3C3448"/>
-  <TextView android:id="@+id/widget_month_remaining" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#3C3448"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp" android:background="@color/emerald_light_surface">
+  <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="My Expense Tracker" android:textSize="12sp" android:textStyle="bold" android:textColor="@color/emerald_light_text"/>
+  <TextView android:id="@+id/widget_today" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="@color/emerald_light_text"/>
+  <TextView android:id="@+id/widget_remaining" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/emerald_light_text"/>
+  <TextView android:id="@+id/widget_monthly" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/emerald_light_text"/>
+  <TextView android:id="@+id/widget_month_remaining" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/emerald_light_text"/>
   <Button android:id="@+id/widget_add" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+ Add Expense"/>
 </LinearLayout>

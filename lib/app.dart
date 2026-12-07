@@ -46,6 +46,7 @@ class MyExpenseTrackerApp extends ConsumerWidget {
           ),
         ),
         error: (_, stack) => MaterialApp(
+          theme: AppTheme.light(),
           home: Scaffold(
             body: Center(
               child: Column(
@@ -272,11 +273,15 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
             'monthRemaining': show
                 ? 'Cycle remaining: ${Money.formatPaise(SmartBudget(widget.store).remaining)}'
                 : 'Open My Expense Tracker',
+            'theme': widget.store.settings['theme'] ?? 'Light',
             'day': dayKey(stats.now),
           })
           .catchError((Object _) {}),
     );
   }
+
+  @override
+  void didChangePlatformBrightness() => updateWidget();
 
   Future<void> syncQuietly() async {
     if (!google.sheetsConnected ||
@@ -376,11 +381,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      themeMode: switch (widget.store.settings['theme']) {
-        'Light' => ThemeMode.light,
-        'Dark' => ThemeMode.dark,
-        _ => ThemeMode.system,
-      },
+      themeMode: AppTheme.modeFor(widget.store.settings['theme']),
       routerConfig: router,
       builder: (context, child) => LedgerScope(
         store: widget.store,

@@ -8,8 +8,8 @@ This is the single project-level agent guide for **My Expense Tracker**. Read it
 - Android-first Flutter/Dart, Material 3, Manrope typography, Riverpod dependency injection and GoRouter navigation. Check `pubspec.yaml` and `pubspec.lock` for current versions; avoid unrelated dependency upgrades.
 - Application interface and reports are **English**. Notification language is independent. Currency is **INR**, stored as integer **paise**. Calendar calculations use **Asia/Kolkata** through the existing date helpers.
 - Preserve production Android ID `com.example.my_expense_tracker` and the existing signing identity. Debug builds use `.preview`.
-- Baseline as of 7 December 2026: **1.3.0+11**, 164 passing unit/widget tests, clean static analysis, twelve lavender UI captures and ten verified Android notification bodies. This is historical evidence, not a substitute for checking later changes.
-- Latest baseline APK/package: `outputs/soft-lavender/`. Screenshots: `artifacts/soft-lavender/index.html`. Earlier README sections describe older releases; use current source and the latest release sections when they differ.
+- Baseline as of 7 December 2026: **1.4.0+12**, 167 passing unit/widget tests, clean static analysis, twelve Emerald UI captures and verified instant/persisted appearance selection. This is historical evidence, not a substitute for checking later changes.
+- Latest baseline APK/package: `outputs/emerald-themes/`. Screenshots: `artifacts/emerald-themes/index.html`. Earlier README sections describe older releases; use current source and the latest release sections when they differ.
 
 ## Navigation and visual rules
 
@@ -23,21 +23,24 @@ Home must retain only three primary content sections:
 
 Do not add account balances, income cards, banners, financial scores or planning summaries to Home without a new user request.
 
-The current design is **Soft Lavender**, defined in `lib/core/theme/app_theme.dart`:
+The current design has two selectable themes, centralized in `lib/core/theme/app_theme.dart` as a `FinanceColors` theme extension:
 
-| Token | Light colour |
-| --- | --- |
-| Background | `#F4F1F8` |
-| Surface | `#FDFCFF` |
-| Primary | `#79649D` |
-| Text | `#3C3448` |
-| Secondary text | `#756981` |
-| Chart | `#B8A8D7` |
-| Chart bar | `#A99BC5` |
-| Progress track | `#E8E1F0` |
-| On primary | `#FFFFFF` |
+| Token | Modern Emerald (Light) | Midnight Emerald (Dark) |
+| --- | --- | --- |
+| Primary / income | `#047857` | `#34D399` |
+| Secondary | `#10B981` | `#10B981` |
+| Accent background | `#D1FAE5` | `#064E3B` |
+| Background | `#F8FAFC` | `#0F172A` |
+| Cards / surfaces | `#FFFFFF` | `#1E293B` |
+| Primary text | `#0F172A` | `#F8FAFC` |
+| Secondary text | `#64748B` | `#94A3B8` |
+| Expenses | `#DC2626` | `#F87171` |
+| Warning | `#B45309` | `#FBBF24` |
+| Borders | `#E2E8F0` | `#334155` |
 
-Use shared theme tokens and a matching dark lavender variant. Preserve Light/Dark/System preferences. Keep muted, distinguishable category and budget-status colours. Maintain rounded surfaces, minimal shadows, generous spacing and readable contrast.
+Read `AppTheme.colors(context)` / `Theme.of(context).colorScheme` at build time; do not use static light-only colours in charts or financial states. New/unset preferences default to Light Mode, independently of OS mode. Settings → Appearance has Light Mode / Modern Emerald and Dark Mode / Midnight Emerald. Choices persist in `LedgerStore.settings['theme']` and update the existing app immediately. An explicitly stored legacy System preference remains supported until a user selects Light or Dark. Do not reset saved Dark preferences during upgrades.
+
+Use Manrope, rounded corners, subtle token-coloured borders, generous spacing and readable contrast. Native Android counterparts live in `packages/selavu_device/android/src/main/res/values/finance_colors.xml`. Widgets receive the saved theme through the device bridge, including background refreshes; notification text follows the OS notification surface for contrast.
 
 Spending Analytics has four overview metrics, separate chart cards, a seven-column calendar and expandable additional details. Preserve date/category drilldowns and existing metrics. Avoid dense metric grids, fixed heights for variable text, and overflowing chart legends. Check narrow screens, tablets and doubled text size. Shared chart presentation lives in `lib/shared/widgets/category_spending_card.dart`.
 
@@ -110,14 +113,14 @@ flutter test
 git diff --check
 ```
 
-Useful regressions include `test/financial_foundation_test.dart`, `test/finance_tools_test.dart`, `test/notifications_test.dart`, `test/roman_notifications_test.dart`, `test/soft_lavender_test.dart`, and the ledger/sync/widget tests.
+Useful regressions include `test/financial_foundation_test.dart`, `test/finance_tools_test.dart`, `test/notifications_test.dart`, `test/roman_notifications_test.dart`, `test/appearance_test.dart`, and the ledger/sync/widget tests.
 
 For Android UI changes, use the isolated preview and inspect actual screenshots:
 
 ```sh
 ORG_GRADLE_PROJECT_enableSms=true flutter drive \
-  --driver=test_driver/lavender_driver.dart \
-  --target=integration_test/lavender_preview_test.dart -d DEVICE_ID
+  --driver=test_driver/emerald_driver.dart \
+  --target=integration_test/emerald_preview_test.dart -d DEVICE_ID
 ```
 
 Notification integration uses `integration_test/notification_dialogues_test.dart` with `test_driver/notification_dialogues_driver.dart`. Set `ANDROID_ADB` to the adb executable and `ANDROID_SERIAL` to the device ID. The driver grants notification permission to the isolated `.preview` package after installation. When localhost proxying interferes, set both `NO_PROXY` and `no_proxy` to `localhost,127.0.0.1,::1`.

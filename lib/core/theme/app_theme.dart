@@ -1,51 +1,166 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 
-class AppTheme {
-  static const primary = Color(0xFF79649D);
-  static const background = Color(0xFFF4F1F8);
-  static const surface = Color(0xFFFDFCFF);
-  static const ink = Color(0xFF3C3448);
-  static const secondaryText = Color(0xFF756981);
-  static const chart = Color(0xFFB8A8D7);
-  static const chartBar = Color(0xFFA99BC5);
-  static const progressTrack = Color(0xFFE8E1F0);
-  static const mint = Color(0xFF75998D);
-  static const amber = Color(0xFFAF8654);
-  static const pink = Color(0xFFB47D91);
-  static const chartColors = [
-    chart,
-    Color(0xFFA8C3B7),
-    Color(0xFFDAC4A7),
-    Color(0xFFD4AFBF),
-    Color(0xFFAEBED5),
-    Color(0xFFC9B5CF),
+@immutable
+class FinanceColors extends ThemeExtension<FinanceColors> {
+  const FinanceColors({
+    required this.primary,
+    required this.secondary,
+    required this.accent,
+    required this.background,
+    required this.surface,
+    required this.text,
+    required this.secondaryText,
+    required this.income,
+    required this.expenses,
+    required this.warning,
+    required this.border,
+  });
+  final Color primary,
+      secondary,
+      accent,
+      background,
+      surface,
+      text,
+      secondaryText,
+      income,
+      expenses,
+      warning,
+      border;
+  Color get chart => primary;
+  Color get chartBar =>
+      Color.alphaBlend(primary.withValues(alpha: .75), background);
+  List<Color> get chartColors => [
+    primary,
+    secondary,
+    const Color(0xFF0EA5E9),
+    const Color(0xFF8B5CF6),
+    warning,
+    const Color(0xFFDB2777),
   ];
+  @override
+  FinanceColors copyWith({
+    Color? primary,
+    Color? secondary,
+    Color? accent,
+    Color? background,
+    Color? surface,
+    Color? text,
+    Color? secondaryText,
+    Color? income,
+    Color? expenses,
+    Color? warning,
+    Color? border,
+  }) => FinanceColors(
+    primary: primary ?? this.primary,
+    secondary: secondary ?? this.secondary,
+    accent: accent ?? this.accent,
+    background: background ?? this.background,
+    surface: surface ?? this.surface,
+    text: text ?? this.text,
+    secondaryText: secondaryText ?? this.secondaryText,
+    income: income ?? this.income,
+    expenses: expenses ?? this.expenses,
+    warning: warning ?? this.warning,
+    border: border ?? this.border,
+  );
+  @override
+  FinanceColors lerp(covariant FinanceColors? other, double t) {
+    if (other == null) return this;
+    Color blend(Color a, Color b) => Color.lerp(a, b, t)!;
+    return FinanceColors(
+      primary: blend(primary, other.primary),
+      secondary: blend(secondary, other.secondary),
+      accent: blend(accent, other.accent),
+      background: blend(background, other.background),
+      surface: blend(surface, other.surface),
+      text: blend(text, other.text),
+      secondaryText: blend(secondaryText, other.secondaryText),
+      income: blend(income, other.income),
+      expenses: blend(expenses, other.expenses),
+      warning: blend(warning, other.warning),
+      border: blend(border, other.border),
+    );
+  }
+}
+
+class AppTheme {
+  static const modernEmerald = FinanceColors(
+    primary: Color(0xFF047857),
+    secondary: Color(0xFF10B981),
+    accent: Color(0xFFD1FAE5),
+    background: Color(0xFFF8FAFC),
+    surface: Color(0xFFFFFFFF),
+    text: Color(0xFF0F172A),
+    secondaryText: Color(0xFF64748B),
+    income: Color(0xFF047857),
+    expenses: Color(0xFFDC2626),
+    warning: Color(0xFFB45309),
+    border: Color(0xFFE2E8F0),
+  );
+  static const midnightEmerald = FinanceColors(
+    primary: Color(0xFF34D399),
+    secondary: Color(0xFF10B981),
+    accent: Color(0xFF064E3B),
+    background: Color(0xFF0F172A),
+    surface: Color(0xFF1E293B),
+    text: Color(0xFFF8FAFC),
+    secondaryText: Color(0xFF94A3B8),
+    income: Color(0xFF34D399),
+    expenses: Color(0xFFF87171),
+    warning: Color(0xFFFBBF24),
+    border: Color(0xFF334155),
+  );
+  static FinanceColors colors(BuildContext context) =>
+      Theme.of(context).extension<FinanceColors>() ??
+      (Theme.of(context).brightness == Brightness.dark
+          ? midnightEmerald
+          : modernEmerald);
+  // Retain an explicitly stored System preference from earlier versions.
+  static ThemeMode modeFor(Object? preference) => switch (preference) {
+    'Dark' => ThemeMode.dark,
+    'System' => ThemeMode.system,
+    _ => ThemeMode.light,
+  };
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
   static ThemeData _build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
+    final colors = dark ? midnightEmerald : modernEmerald;
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: primary,
+          seedColor: colors.primary,
           brightness: brightness,
         ).copyWith(
-          primary: dark ? const Color(0xFFCBBCE2) : primary,
-          onPrimary: dark ? const Color(0xFF332A40) : Colors.white,
-          surface: dark ? const Color(0xFF2C2635) : surface,
-          onSurface: dark ? const Color(0xFFF4EEF9) : ink,
-          onSurfaceVariant: dark ? const Color(0xFFC5B9D1) : secondaryText,
-          surfaceContainerLowest: dark ? const Color(0xFF2C2635) : surface,
-          surfaceContainerHighest: dark
-              ? const Color(0xFF44394F)
-              : progressTrack,
-          outlineVariant: dark ? const Color(0xFF44394F) : progressTrack,
+          primary: colors.primary,
+          onPrimary: dark ? colors.background : Colors.white,
+          secondary: colors.secondary,
+          onSecondary: modernEmerald.text,
+          primaryContainer: colors.accent,
+          onPrimaryContainer: colors.text,
+          secondaryContainer: colors.accent,
+          onSecondaryContainer: colors.text,
+          tertiary: colors.warning,
+          onTertiary: dark ? colors.background : Colors.white,
+          error: colors.expenses,
+          onError: dark ? colors.background : Colors.white,
+          surface: colors.surface,
+          onSurface: colors.text,
+          onSurfaceVariant: colors.secondaryText,
+          surfaceContainerLowest: colors.surface,
+          surfaceContainerLow: colors.surface,
+          surfaceContainer: colors.surface,
+          surfaceContainerHigh: colors.surface,
+          surfaceContainerHighest: colors.accent,
+          outline: colors.border,
+          outlineVariant: colors.border,
         );
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       fontFamily: 'Manrope',
-      scaffoldBackgroundColor: dark ? const Color(0xFF211D29) : background,
+      scaffoldBackgroundColor: colors.background,
+      extensions: [colors],
     );
     return base.copyWith(
       textTheme: base.textTheme.copyWith(
@@ -90,7 +205,10 @@ class AppTheme {
         color: scheme.surfaceContainerLowest,
         margin: EdgeInsets.zero,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colors.border),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -116,7 +234,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF362E41) : background,
+        fillColor: colors.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
@@ -124,7 +242,7 @@ class AppTheme {
         labelStyle: TextStyle(color: scheme.onSurfaceVariant),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: colors.border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -135,7 +253,7 @@ class AppTheme {
         height: 72,
         backgroundColor: scheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.primary.withValues(alpha: .10),
+        indicatorColor: colors.accent,
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
@@ -161,6 +279,29 @@ class AppTheme {
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: colors.border),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.border),
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(colors.surface),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
+        ),
+      ),
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant,
         space: 24,
@@ -168,8 +309,8 @@ class AppTheme {
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: scheme.primary,
-        linearTrackColor: scheme.outlineVariant,
-        circularTrackColor: scheme.outlineVariant,
+        linearTrackColor: colors.accent,
+        circularTrackColor: colors.accent,
         borderRadius: BorderRadius.circular(8),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(

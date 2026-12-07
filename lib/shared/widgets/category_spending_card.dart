@@ -37,6 +37,7 @@ class CategorySpendingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final chartColors = AppTheme.colors(context).chartColors;
     final categories = totals.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     void select(int i) {
@@ -101,9 +102,7 @@ class CategorySpendingCard extends StatelessWidget {
                                 for (var i = 0; i < categories.length; i++)
                                   PieChartSectionData(
                                     value: categories[i].value.toDouble(),
-                                    color:
-                                        AppTheme.chartColors[i %
-                                            AppTheme.chartColors.length],
+                                    color: chartColors[i % chartColors.length],
                                     radius: 19,
                                     showTitle: false,
                                   ),
@@ -193,8 +192,7 @@ class CategorySpendingCard extends StatelessWidget {
                             height: 9,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: AppTheme
-                                  .chartColors[i % AppTheme.chartColors.length],
+                              color: chartColors[i % chartColors.length],
                             ),
                           ),
                           const SizedBox(width: 10),

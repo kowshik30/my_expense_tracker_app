@@ -10,6 +10,7 @@ import android.view.View
 import android.util.TypedValue
 import java.time.LocalDate
 import java.time.ZoneId
+import com.selavu.device.R as DeviceR
 
 class SelavuWidget: AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context:Context,manager:AppWidgetManager,id:Int,options:Bundle) { onUpdate(context,manager,intArrayOf(id)) }
@@ -28,9 +29,13 @@ class SelavuWidget: AppWidgetProvider() {
             val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 200)
             val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
             val large = width >= 260 && height >= 160
-            val night = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            val ink = android.graphics.Color.parseColor(if(night) "#F4EEF9" else "#3C3448")
-            views.setInt(R.id.widget_root,"setBackgroundColor",android.graphics.Color.parseColor(if(night) "#2C2635" else "#FDFCFF"))
+            val night = when(preferences.getString("theme", "Light")) {
+                "Dark" -> true
+                "System" -> context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+                else -> false
+            }
+            val ink = context.getColor(if(night) DeviceR.color.emerald_dark_text else DeviceR.color.emerald_light_text)
+            views.setInt(R.id.widget_root,"setBackgroundColor",context.getColor(if(night) DeviceR.color.emerald_dark_surface else DeviceR.color.emerald_light_surface))
             listOf(R.id.widget_title,R.id.widget_today,R.id.widget_remaining,R.id.widget_monthly,R.id.widget_month_remaining).forEach { views.setTextColor(it,ink) }
             views.setTextViewText(R.id.widget_today,if(fresh) preferences.getString("today","Open My Expense Tracker") else "Open app to refresh")
             views.setTextViewText(R.id.widget_remaining,if(fresh) preferences.getString("remaining","Financial details hidden") else "Updated values need refresh")

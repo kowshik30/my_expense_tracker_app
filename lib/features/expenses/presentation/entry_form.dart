@@ -319,6 +319,7 @@ class _EntryFormState extends State<EntryForm> {
               ],
               onChanged: (v) => entry.method = v!,
             ),
+            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: entry.nature,
               decoration: const InputDecoration(

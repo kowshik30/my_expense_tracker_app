@@ -587,7 +587,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: e.type == 'income' || e.type == 'refund'
-                      ? Colors.green
+                      ? Theme.of(context).colorScheme.primary
+                      : e.type == 'expense'
+                      ? Theme.of(context).colorScheme.error
                       : null,
                 ),
               ),
@@ -676,9 +678,9 @@ class EntryDetail extends StatelessWidget {
               if (context.mounted) Navigator.pop(context);
             }
           }),
-          child: const AppText(
+          child: AppText(
             'Delete transaction',
-            style: TextStyle(color: Colors.red),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
       ],
@@ -756,7 +758,7 @@ class _ApprovalsPageState extends State<ApprovalsPage> {
                         }
                         setState(() => selected.clear());
                       }),
-                child: const AppText('Reject selected'),
+                child: AppText('Reject selected'),
               ),
             ],
           ),
@@ -787,9 +789,11 @@ class _ApprovalsPageState extends State<ApprovalsPage> {
                     ),
                   ),
                   if (e.possibleDuplicate.isNotEmpty)
-                    const AppText(
+                    AppText(
                       'Possible duplicate. Review both records before approving.',
-                      style: TextStyle(color: Colors.orange),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.tertiary,
+                      ),
                     ),
                   Wrap(
                     spacing: 8,

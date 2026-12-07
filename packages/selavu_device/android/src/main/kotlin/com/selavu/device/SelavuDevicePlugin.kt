@@ -91,7 +91,7 @@ class SelavuDevicePlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestP
                         context.getSharedPreferences("selavu_widget", Context.MODE_PRIVATE).edit()
                             .putString("today",values["today"] as? String).putString("remaining",values["remaining"] as? String)
                             .putString("monthly",values["monthly"] as? String).putString("monthRemaining",values["monthRemaining"] as? String)
-                            .putString("day",values["day"] as? String).apply()
+                            .putString("day",values["day"] as? String).putString("theme", values["theme"] as? String ?: "Light").apply()
                         context.sendBroadcast(Intent("com.selavu.UPDATE_WIDGET").setPackage(context.packageName))
                         result.success(null)
                     }

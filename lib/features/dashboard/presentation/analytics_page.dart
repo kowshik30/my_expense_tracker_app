@@ -379,7 +379,7 @@ class _AdvancedAnalyticsPageState extends State<AdvancedAnalyticsPage> {
                                   toY: daily[i] / 100,
                                   color: i + 1 == now.day
                                       ? scheme.primary
-                                      : AppTheme.chartBar,
+                                      : AppTheme.colors(context).chartBar,
                                   width: 9,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
@@ -440,7 +440,8 @@ class _AdvancedAnalyticsPageState extends State<AdvancedAnalyticsPage> {
                         dotData: const FlDotData(show: false),
                         belowBarData: BarAreaData(
                           show: true,
-                          color: AppTheme.chart.withValues(alpha: .16),
+                          color: AppTheme.colors(context).chart
+                              .withValues(alpha: .16),
                         ),
                       ),
                     ],
@@ -495,6 +496,7 @@ class _AdvancedAnalyticsPageState extends State<AdvancedAnalyticsPage> {
                                 color: day > now.day || daily[day - 1] == 0
                                     ? scheme.surfaceContainerHighest
                                     : budgetColor(
+                                        context,
                                         daily[day - 1],
                                         store.budgets.dayLimit(
                                           DateTime(now.year, now.month, day),

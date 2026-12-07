@@ -16,6 +16,7 @@ import '../../../shared/widgets/common.dart';
 import '../../planning/presentation/planning.dart';
 import '../../planning/presentation/financial_pages.dart';
 import 'notification_preferences.dart';
+import 'appearance_section.dart';
 import '../../reports/presentation/reports.dart';
 import '../../transactions/presentation/transactions.dart';
 import '../../dashboard/presentation/analytics_page.dart';
@@ -151,7 +152,7 @@ class SettingsPage extends StatelessWidget {
             'widgetDetails',
             'Show financial details on Android home widget',
           ),
-          choice('theme', 'Appearance', ['System', 'Light', 'Dark'], 'System'),
+          const AppearanceSection(),
           const ListTile(
             title: Text('Application language'),
             subtitle: Text(
@@ -329,7 +330,10 @@ class SettingsPage extends StatelessWidget {
             }),
           ),
           ListTile(
-            leading: const Icon(Icons.delete_outline, color: Colors.red),
+            leading: Icon(
+              Icons.delete_outline,
+              color: Theme.of(context).colorScheme.error,
+            ),
             title: const AppText('Delete local data'),
             subtitle: const AppText(
               'Cloud data is kept. Export a backup before deleting.',
@@ -813,9 +817,9 @@ class _SyncPageState extends State<SyncPage> {
                     body: {},
                   );
                 }),
-          child: const AppText(
+          child: AppText(
             'Delete cloud transaction rows',
-            style: TextStyle(color: Colors.red),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ),
         const AppText(

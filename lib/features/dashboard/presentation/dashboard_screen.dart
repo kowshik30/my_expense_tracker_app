@@ -144,9 +144,7 @@ class _HomePageState extends State<HomePage> {
               minHeight: 4,
               value: budget <= 0 ? 0 : (monthTotal / budget).clamp(0.0, 1.0),
               backgroundColor: scheme.outlineVariant,
-              color: monthTotal > budget
-                  ? const Color(0xFFBD445F)
-                  : scheme.primary,
+              color: monthTotal > budget ? scheme.error : scheme.primary,
             ),
           ),
         const SizedBox(height: 24),
@@ -241,7 +239,7 @@ class _HomePageState extends State<HomePage> {
                             ? scheme.primary
                             : sameMonth(now, selectedMonth) && i + 1 == now.day
                             ? scheme.primary
-                            : AppTheme.chartBar,
+                            : AppTheme.colors(context).chartBar,
                       ),
                     ],
                   ),
@@ -276,8 +274,8 @@ class _HomePageState extends State<HomePage> {
         title: const Text('My Expense Tracker'),
         actions: [
           if (store.demo)
-            const Padding(
-              padding: EdgeInsets.only(right: 24),
+            Padding(
+              padding: const EdgeInsets.only(right: 24),
               child: Center(
                 child: Text(
                   'DEMO',
@@ -285,7 +283,7 @@ class _HomePageState extends State<HomePage> {
                     fontSize: 9,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1,
-                    color: AppTheme.primary,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ),

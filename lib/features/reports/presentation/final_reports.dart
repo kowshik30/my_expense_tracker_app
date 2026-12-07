@@ -96,7 +96,7 @@ class FinancialActivityPage extends StatelessWidget {
                     barRods: [
                       BarChartRodData(
                         toY: stats.income / 100,
-                        color: AppTheme.mint,
+                        color: AppTheme.colors(context).income,
                         width: 36,
                       ),
                     ],
@@ -106,7 +106,7 @@ class FinancialActivityPage extends StatelessWidget {
                     barRods: [
                       BarChartRodData(
                         toY: stats.monthlySpent.clamp(0, 1 << 53) / 100,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: AppTheme.colors(context).expenses,
                         width: 36,
                       ),
                     ],

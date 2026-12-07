@@ -1,0 +1,13 @@
+<resources>
+  <!-- Native counterparts of FinanceColors in app_theme.dart. -->
+  <color name="emerald_light_primary">#047857</color>
+  <color name="emerald_light_background">#F8FAFC</color>
+  <color name="emerald_light_surface">#FFFFFF</color>
+  <color name="emerald_light_text">#0F172A</color>
+  <color name="emerald_dark_primary">#34D399</color>
+  <color name="emerald_dark_background">#0F172A</color>
+  <color name="emerald_dark_surface">#1E293B</color>
+  <color name="emerald_dark_text">#F8FAFC</color>
+  <color name="emerald_secondary">#10B981</color>
+  <color name="emerald_light_accent">#D1FAE5</color>
+</resources>

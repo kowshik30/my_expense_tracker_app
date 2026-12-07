@@ -74,10 +74,10 @@ class _ExpenseCalendarState extends State<ExpenseCalendar> {
             final color = !recorded
                 ? scheme.outline
                 : spent > limit
-                ? Colors.red
+                ? scheme.error
                 : spent * 100 >= limit * 75
-                ? Colors.orange
-                : Colors.green;
+                ? scheme.tertiary
+                : scheme.primary;
             return Semantics(
               label:
                   '${dayKey(date)} ${recorded ? Money.formatPaise(spent) : 'No recorded expenses'}',

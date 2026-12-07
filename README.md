@@ -279,3 +279,14 @@ Notifications add one contextual emoji by default when no emoji preference has b
 Validation: 164 unit/widget tests pass; static analysis is clean; analytics is exercised at 320/390/800 logical pixels, doubled text size and dark mode. The Android walkthrough captures twelve actual screens in [the gallery](artifacts/soft-lavender/index.html). Ten actual Android notification bodies with emojis were verified across all five languages. Test ledgers are isolated and synthetic; the production target remains lib/main.dart. No ledger schema, account, transaction or spreadsheet changes are needed for this visual update.
 
 Soft Lavender downloads: [signed 1.3.0 APK](outputs/soft-lavender/My-Expense-Tracker-1.3.0.apk), [complete update package](outputs/soft-lavender/My-Expense-Tracker-Soft-Lavender.zip), and [screenshots](artifacts/soft-lavender/index.html). Release signature/permissions verified; in-place emulator installation and startup passed.
+
+
+## Emerald appearance — 1.4.0+12
+
+Settings → Appearance now offers **Light Mode — Modern Emerald** and **Dark Mode — Midnight Emerald**. Selection applies immediately throughout the existing app and persists in encrypted local settings. New/unset theme preferences default to Light Mode, even when the device uses dark mode. Saved Dark choices and legacy System choices remain compatible.
+
+All palette values are centralized in the FinanceColors theme extension in lib/core/theme/app_theme.dart. Charts resolve the active palette; income, expense, warning, border, form, dialog and navigation colours follow the selected theme. Native Android counterparts are centralized in packages/selavu_device/android/src/main/res/values/finance_colors.xml; widgets use the saved app theme. Manrope, existing screen structures, rounded cards and minimal shadows are retained.
+
+No financial data, ledger schema, budget rules, notification behaviour or Sheets connector changes are required. Appearance tests check both exact palettes, normal-text contrast, instant switching without recreating the application state, saved-theme persistence after closing/reopening the database, and unchanged transaction contents.
+
+Emerald downloads: [signed 1.4.0 APK](outputs/emerald-themes/My-Expense-Tracker-1.4.0.apk), [update package](outputs/emerald-themes/My-Expense-Tracker-Emerald.zip), and [theme gallery](artifacts/emerald-themes/index.html). Final validation: 167 tests passed, clean static analysis, Android switching walkthrough passed, existing signing certificate preserved.
