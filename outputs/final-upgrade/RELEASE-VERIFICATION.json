@@ -1,0 +1,16 @@
+{
+  "version": "1.2.0+9",
+  "applicationId": "com.example.my_expense_tracker",
+  "releaseSigned": true,
+  "signingCertificateSha256": "c0e9a0bf885ca0e7864163c7d8b05831f18f2afe0a60fa0078a99b0325c57995",
+  "existingSigningIdentityPreserved": true,
+  "debuggable": false,
+  "smsPermissions": true,
+  "microphonePermission": false,
+  "apkSha256": "e8e11afd31b34a4df3144a64cf815fe69c8307223106194b56c9b039f809fa4c",
+  "tests": "153 unit/widget tests passed; clean Flutter analysis; Android integration and connector contract passed",
+  "emulatorUpgradeInstall": "adb install -r: Success",
+  "emulatorReleaseLaunch": "Status ok; process remained running; production onboarding visually inspected",
+  "activityColdLaunchMs": 2538,
+  "activityColdLaunchNote": "Android am start timing on emulator; not encrypted-ledger or physical-device startup benchmark"
+}

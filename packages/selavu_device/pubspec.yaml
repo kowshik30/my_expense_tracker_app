@@ -1,0 +1,18 @@
+name: selavu_device
+description: Device-backed encryption, SMS access, sharing, and widget bridge for My Expense Tracker.
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.38.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.selavu.device
+        pluginClass: SelavuDevicePlugin
+      ios:
+        pluginClass: SelavuDevicePlugin

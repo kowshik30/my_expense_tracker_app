@@ -1,0 +1,41 @@
+{
+  "postedNotifications": 10,
+  "languages": [
+    {
+      "language": "en",
+      "verifiedAndroidBodies": [
+        "Your wallet is requesting a ceasefire with online offers. 🌿",
+        "Your money deserves a weekend without an exit interview. 🌿"
+      ]
+    },
+    {
+      "language": "ta_latn",
+      "verifiedAndroidBodies": [
+        "Un wallet silent mode-la azhudhuttu irukku da! 🌿",
+        "Sale board paatha fire alarm maadhiri odadha da! 🌿"
+      ]
+    },
+    {
+      "language": "kn_latn",
+      "verifiedAndroidBodies": [
+        "Ninna duddu tour hogide, return ticket yaaru book maadtaare? 🌿",
+        "Budget-ge interval kodu, mundina scene aamele nodona! 🌿"
+      ]
+    },
+    {
+      "language": "hi_latn",
+      "verifiedAndroidBodies": [
+        "Budget ko yoga sikha diya, itna stretch jo karta hai! 🌿",
+        "Paise ko baithne de, turant agli trip par mat bhej! 🌿"
+      ]
+    },
+    {
+      "language": "te_latn",
+      "verifiedAndroidBodies": [
+        "Prathi kottha idea ki wallet sponsor kaadu bro! 🌿",
+        "Nee future self ki bills kaakunda vere gift kuda ivvu! 🌿"
+      ]
+    }
+  ],
+  "scope": "Isolated preview app; synthetic in-memory ledger; real Android notification service"
+}

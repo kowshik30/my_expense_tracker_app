@@ -1,0 +1,23 @@
+{
+  "environment": "Linux host Flutter test VM, in-memory DB, DemoCipher, zero-latency fake Sheets transport; no network or Google quota measurement",
+  "measurements": [
+    {
+      "transactions": 1000,
+      "initialSyncMs": 587,
+      "unchangedSyncMs": 172,
+      "processRssBytes": 294510592
+    },
+    {
+      "transactions": 10000,
+      "initialSyncMs": 3433,
+      "unchangedSyncMs": 1568,
+      "processRssBytes": 334385152
+    },
+    {
+      "transactions": 50000,
+      "initialSyncMs": 16733,
+      "unchangedSyncMs": 6949,
+      "processRssBytes": 521945088
+    }
+  ]
+}

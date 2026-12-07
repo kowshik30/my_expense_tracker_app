@@ -1,0 +1,24 @@
+{
+  "version": "1.3.0+11",
+  "applicationId": "com.example.my_expense_tracker",
+  "releaseSigned": true,
+  "signingCertificateSha256": "c0e9a0bf885ca0e7864163c7d8b05831f18f2afe0a60fa0078a99b0325c57995",
+  "existingSigningIdentityPreserved": true,
+  "debuggable": false,
+  "smsPermissions": true,
+  "microphonePermission": false,
+  "apkSha256": "188288ad46ba156c018fe064b22b9abf28219304a487bc52d8acddf67a24fc45",
+  "tests": "164 unit/widget tests passed; clean Flutter analysis; Android dialogue delivery verified in five languages",
+  "theme": "Soft Lavender",
+  "androidScreenshots": 12,
+  "analyticsLayoutTests": "320, 390 and 800 logical pixels; 2x text; light and dark; no overlapping overview cards",
+  "notifications": "10 real Android notifications in five languages with contextual emojis",
+  "dataSchemaChanged": false,
+  "lightContrastRatios": {
+    "textOnBackground": 10.57,
+    "secondaryTextOnSurface": 5.02,
+    "whiteOnPrimary": 5.09
+  },
+  "emulatorUpgradeInstall": "adb install -r: Success",
+  "emulatorReleaseLaunch": "Status ok; production process started"
+}

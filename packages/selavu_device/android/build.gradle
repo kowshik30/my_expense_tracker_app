@@ -1,0 +1,15 @@
+group 'com.selavu.device'
+version '1.0'
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:9.1.0' }
+}
+apply plugin: 'com.android.library'
+android {
+    namespace 'com.selavu.device'
+    compileSdk 37
+    defaultConfig { minSdk 23 }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
