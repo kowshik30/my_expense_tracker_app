@@ -88,7 +88,10 @@ class SelavuDevicePlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestP
                     "openUrl" -> { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(call.arguments as String)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); result.success(null) }
                     "updateWidget" -> {
                         val values = call.arguments as Map<*, *>
-                        context.getSharedPreferences("selavu_widget", Context.MODE_PRIVATE).edit().putString("today",values["today"] as? String).putString("remaining",values["remaining"] as? String).apply()
+                        context.getSharedPreferences("selavu_widget", Context.MODE_PRIVATE).edit()
+                            .putString("today",values["today"] as? String).putString("remaining",values["remaining"] as? String)
+                            .putString("monthly",values["monthly"] as? String).putString("monthRemaining",values["monthRemaining"] as? String)
+                            .putString("day",values["day"] as? String).apply()
                         context.sendBroadcast(Intent("com.selavu.UPDATE_WIDGET").setPackage(context.packageName))
                         result.success(null)
                     }

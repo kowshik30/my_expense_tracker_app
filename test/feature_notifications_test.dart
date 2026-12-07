@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:my_expense_tracker/core/database/app_database.dart';
 import 'package:my_expense_tracker/core/services/notifications.dart';
+import 'package:my_expense_tracker/core/notifications/roman_notifications.dart';
 import 'package:my_expense_tracker/shared/repositories/ledger_store.dart';
 import 'package:my_expense_tracker/shared/models/models.dart';
 
@@ -105,8 +106,9 @@ void main() {
     },
   );
   test('feature messages localize dynamic names and amounts', () async {
-    for (final language in ['Tamil', 'Tanglish', 'English']) {
-      await store.updateSettings({'language': language});
+    await RomanNotifications.load();
+    for (final language in ['ta_latn', 'kn_latn', 'hi_latn', 'te_latn', 'en']) {
+      await store.updateSettings({'notificationLanguage': language});
       final message = featureMessage(
         store,
         'subscription',
@@ -115,7 +117,8 @@ void main() {
         days: 3,
       );
       expect(message, contains('Netflix'));
-      expect(message, contains('2,500'));
+      expect(message, contains('2500.00'));
+      expect(RomanNotifications.valid(message), isTrue);
     }
   });
 }

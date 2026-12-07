@@ -1,5 +1,8 @@
 import '../../../core/services/finance_tools.dart';
 import 'planning_extensions.dart';
+import 'financial_pages.dart';
+import '../../reports/presentation/final_reports.dart';
+import '../../../core/services/financial_foundation.dart';
 import '../../../core/localization/strings.dart';
 
 import 'package:flutter/material.dart';
@@ -19,6 +22,14 @@ class DetailedBudgetsPage extends StatelessWidget {
     return PageBody(
       title: 'Budgets',
       children: [
+        ListTile(
+          title: const Text('Salary cycle and category budgets'),
+          subtitle: const Text(
+            'Calendar or salary-based periods; weekly category limits',
+          ),
+          leading: const Icon(Icons.calendar_month),
+          onTap: () => openPage(context, const CyclePlanningPage()),
+        ),
         Metric(
           'Recommended daily spending',
           Money.formatPaise(stats.recommended),
@@ -181,10 +192,13 @@ class CategoriesPage extends StatelessWidget {
         'name': 'Category name',
         'icon': 'Icon: category / food / travel / home / health / shopping',
         'color': 'Hex color RRGGBB',
+        'natureDefault': 'Default: essential / non-essential / unclassified',
       },
       initial: {
         'name': category?['name'] as String? ?? '',
         'icon': category?['icon'] as String? ?? 'category',
+        'natureDefault':
+            category?['natureDefault'] as String? ?? 'unclassified',
         'color': ((category?['color'] as int? ?? 0xff1b5e45) & 0xffffff)
             .toRadixString(16)
             .padLeft(6, '0'),
@@ -192,6 +206,15 @@ class CategoriesPage extends StatelessWidget {
     );
     if (r == null) return;
     if (r['name']!.isEmpty) throw const FormatException('Name is required');
+    if (![
+      'essential',
+      'non-essential',
+      'unclassified',
+    ].contains(r['natureDefault'])) {
+      throw const FormatException(
+        'Use essential, non-essential or unclassified',
+      );
+    }
     final color = int.tryParse(r['color']!.replaceAll('#', ''), radix: 16);
     if (color == null) throw const FormatException('Use a hexadecimal color');
     final id = category?['id'] as String? ?? const Uuid().v4();
@@ -200,6 +223,7 @@ class CategoriesPage extends StatelessWidget {
       'icon': r['icon'],
       'color': 0xff000000 | color,
       'archived': category?['archived'] ?? false,
+      'natureDefault': r['natureDefault'],
     });
   }
 
@@ -262,176 +286,8 @@ IconData categoryIcon(String name) => switch (name) {
 
 class GoalsPage extends StatelessWidget {
   const GoalsPage({super.key});
-  Future<void> edit(BuildContext context, Map<String, dynamic>? goal) async {
-    final store = LedgerScope.of(context).store;
-    final r = await fieldsDialog(
-      context,
-      'Savings goal',
-      {
-        'name': 'Goal name',
-        'target': 'Target ₹',
-        'date': 'Target date YYYY-MM-DD',
-      },
-      initial: {
-        'name': goal?['name'] as String? ?? '',
-        'target': goal == null ? '' : moneyInput(goal['target'] as int),
-        'date':
-            goal?['date'] as String? ??
-            dayKey(indiaNow().add(const Duration(days: 365))),
-      },
-    );
-    if (r == null) return;
-    if (r['name']!.isEmpty || DateTime.tryParse(r['date']!) == null) {
-      throw const FormatException('Enter a name and valid target date');
-    }
-    await store.put('goals', goal?['id'] as String? ?? const Uuid().v4(), {
-      ...?(goal),
-      'name': r['name'],
-      'target': parseMoney(r['target']!),
-      'saved': goal?['saved'] ?? 0,
-      'date': r['date'],
-    });
-  }
-
   @override
-  Widget build(BuildContext context) {
-    final store = LedgerScope.of(context).store;
-    return PageBody(
-      title: 'Savings goals',
-      actions: [
-        IconButton(
-          tooltip: 'Add goal',
-          onPressed: () => perform(context, () => edit(context, null)),
-          icon: const Icon(Icons.add),
-        ),
-      ],
-      children: [
-        const AppText(
-          'Contributions are actual savings you enter. Unused spending budget is not automatically added here.',
-        ),
-        if (store.list('goals').isEmpty)
-          empty(
-            'Build an emergency fund, plan a holiday, or save for a purchase.',
-          ),
-        for (final g in store.list('goals').where((g) => g['deleted'] != true))
-          Builder(
-            builder: (context) {
-              final target = g['target'] as int;
-              final saved = g['saved'] as int;
-              final days = DateTime.parse(g['date'] as String)
-                  .difference(indiaNow())
-                  .inDays;
-              final months = (days / 30).ceil().clamp(1, 1200);
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppText(
-                        '${g['name']}',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 500),
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: saved >= target
-                              ? Colors.green.withValues(alpha: .2)
-                              : null,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: AppText(
-                          saved >= target
-                              ? '🎉 Mass da! Goal achieve pannita!'
-                              : '${Money.formatPaise(saved)} / ${Money.formatPaise(target)}',
-                        ),
-                      ),
-                      LinearProgressIndicator(
-                        value: (saved / target).clamp(0.0, 1.0),
-                      ),
-                      AppText(
-                        '${(saved * 100 / target).clamp(0, 100).toStringAsFixed(1)}% · Remaining ${Money.formatPaise((target - saved).clamp(0, 1 << 53))}\nTarget ${g['date']} · Recommended ${Money.formatPaise(((target - saved).clamp(0, 1 << 53) / months).ceil())}/month',
-                      ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          TextButton(
-                            onPressed: () => perform(context, () async {
-                              final r = await fieldsDialog(
-                                context,
-                                'Record actual contribution',
-                                {'amount': 'Contribution ₹'},
-                              );
-                              if (r == null) return;
-                              final contribution = parseMoney(r['amount']!);
-                              await store.put('goals', g['id'] as String, {
-                                ...g,
-                                'saved': saved + contribution,
-                              });
-                              await store.put(
-                                'contributions',
-                                const Uuid().v4(),
-                                {
-                                  'goal': g['id'],
-                                  'amount': contribution,
-                                  'date': indiaNow().toIso8601String(),
-                                },
-                              );
-                              if (saved < target &&
-                                  saved + contribution >= target &&
-                                  context.mounted) {
-                                await showDialog<void>(
-                                  context: context,
-                                  builder: (c) => AlertDialog(
-                                    title: const AppText('🎉 Goal complete!'),
-                                    content: const AppText(
-                                      'Mass da! Selavu control panni goal achieve pannita!',
-                                    ),
-                                    actions: [
-                                      FilledButton(
-                                        onPressed: () => Navigator.pop(c),
-                                        child: const AppText('Celebrate'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }
-                            }),
-                            child: const AppText('Contribute'),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                perform(context, () => edit(context, g)),
-                            child: const AppText('Edit'),
-                          ),
-                          TextButton(
-                            onPressed: () => perform(context, () async {
-                              if (await confirm(
-                                context,
-                                'Archive goal?',
-                                'Keep its contribution history and archive this goal?',
-                              )) {
-                                await store.put('goals', g['id'] as String, {
-                                  ...g,
-                                  'deleted': true,
-                                });
-                              }
-                            }),
-                            child: const AppText('Archive'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const SavingsPlanningPage();
 }
 
 class RecurringPage extends StatelessWidget {
@@ -463,9 +319,9 @@ class ChallengesPage extends StatelessWidget {
       title: 'Challenges & achievements',
       children: [
         Metric(
-          'Financial discipline score',
+          'Recorded budget consistency',
           '${stats.discipline}/100',
-          subtitle: 'Percentage of elapsed calendar days this month within that day’s budget. Days without recorded spending count as within budget.',
+          subtitle: 'Percentage of recorded spending days within budget. Blank dates are not treated as no-spend days.',
         ),
         Metric('Budget streak', '${stats.streak} completed days'),
         const AppText(
@@ -701,8 +557,8 @@ class BudgetsPage extends StatelessWidget {
         budgetCard(
           'Monthly budget',
           'monthly',
-          store.budgets.monthLimit(stats.now),
-          stats.monthlySpent,
+          store.budgets.monthLimit(store.budgets.cycle(stats.now).start),
+          FinancialLedger(store).cycleSpent(stats.now),
           Icons.calendar_month_outlined,
         ),
         budgetCard(
@@ -718,6 +574,27 @@ class BudgetsPage extends StatelessWidget {
           'Configured and adaptive limits',
           Icons.auto_graph,
           const SmartBudgetPage(),
+        ),
+        featureLink(
+          context,
+          'Savings goals',
+          'Contributions, allocations and history',
+          Icons.savings_outlined,
+          const SavingsPlanningPage(),
+        ),
+        featureLink(
+          context,
+          'Spending pattern analysis',
+          'Recorded comparisons and projections',
+          Icons.insights,
+          const FinancialInsightsPage(),
+        ),
+        featureLink(
+          context,
+          'Monthly Expense Wrapped',
+          'Swipe through your recorded month',
+          Icons.auto_awesome_outlined,
+          const WrappedPage(),
         ),
         featureLink(
           context,

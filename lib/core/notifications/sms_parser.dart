@@ -28,11 +28,11 @@ class SmsTransactionParser {
     final withdrawal = RegExp(r'\b(atm|withdrawn|withdrawal)\b')
         .hasMatch(lower);
     final repayment = RegExp(
-      r'credit card.*(?:bill|repayment)|(?:bill|repayment).*credit card',
+      r'credit card.*(?:bill|repayment|payment)|(?:bill|repayment|payment).*credit card',
       caseSensitive: false,
     ).hasMatch(lower);
     final transfer = RegExp(
-      r'\b(transferred|bank transfer|own account|self transfer)\b',
+      r'\b(transferred|bank transfer|own account|self transfer|cash deposit|wallet top[ -]?up)\b',
     ).hasMatch(lower);
     final refund = RegExp(r'\b(refund|refunded|reversal|reversed)\b')
         .hasMatch(lower);
@@ -91,8 +91,23 @@ class SmsTransactionParser {
         int.parse(dateMatch[5] ?? '${date.minute}'),
       );
     }
+    final cashback = RegExp(r'\bcash\s?back\b').hasMatch(lower);
+    final loan = RegExp(r'\bloan\b').hasMatch(lower);
+    final investment = RegExp(
+      r'\b(sip|mutual fund|investment|stock purchase|fixed deposit)\b',
+    ).hasMatch(lower);
     final type = withdrawal || repayment || transfer
         ? 'transfer/withdrawal'
+        : cashback && credit
+        ? 'cashback'
+        : loan && credit
+        ? 'loan_disbursement'
+        : loan && debit
+        ? 'loan_repayment'
+        : investment && debit
+        ? 'investment'
+        : investment && credit
+        ? 'redemption'
         : refund
         ? 'refund'
         : debit
@@ -111,7 +126,11 @@ class SmsTransactionParser {
     return SmsParseResult(
       amountPaise: amount,
       merchant: merchant,
-      suggestedCategoryId: suggest(merchant),
+      suggestedCategoryId: RegExp(r'\bsalary\b').hasMatch(lower)
+          ? 'salary'
+          : RegExp(r'\binterest\b').hasMatch(lower) && credit
+          ? 'interest'
+          : suggest(merchant),
       transactionType: type,
       confidence: ref != null && merchant != null
           ? 95
@@ -123,6 +142,11 @@ class SmsTransactionParser {
       account: account,
       date: date,
       method: method,
+      cashDirection: credit
+          ? 'in'
+          : debit || withdrawal
+          ? 'out'
+          : null,
     );
   }
 
@@ -231,17 +255,29 @@ class SmsParseResult {
     this.account,
     this.date,
     this.method = 'Other',
+    this.cashDirection,
   });
   final int amountPaise, confidence;
   final String? merchant, suggestedCategoryId, reference, account;
   final String transactionType, bank, method;
   final DateTime? date;
+  final String? cashDirection;
   Entry toEntry({required String source, required String sourceId}) => Entry(
     amount: amountPaise,
+    cashDirection: cashDirection ?? (transactionType == 'credit' ? 'in' : null),
     type: transactionType == 'debit'
         ? 'expense'
         : transactionType == 'credit'
-        ? 'income'
+        ? ([
+                'salary',
+                'interest',
+                'bonus',
+                'freelancing',
+                'business',
+                'rental',
+              ].contains(suggestedCategoryId)
+              ? 'income'
+              : 'transfer')
         : transactionType == 'transfer/withdrawal'
         ? 'transfer'
         : transactionType,

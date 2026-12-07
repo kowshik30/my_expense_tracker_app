@@ -55,7 +55,10 @@ void main() {
     test('detects credit: $message', () {
       final result = parser.parse(message);
       expect(result?.amountPaise, 125000);
-      expect(result?.toEntry(source: 'sms', sourceId: 'credit').type, 'income');
+      expect(
+        result?.toEntry(source: 'sms', sourceId: 'credit').type,
+        'transfer',
+      );
     });
   }
   test(
@@ -79,6 +82,40 @@ void main() {
     expect(result?.amountPaise, 35050);
     expect(result?.transactionType, 'debit');
   });
+
+  for (final sample in <(String, String, String)>[
+    ('Rs. 50000 credited as salary to A/c XX1234', 'income', 'in'),
+    ('Rs. 50 credited as cashback to A/c XX1234', 'cashback', 'in'),
+    (
+      'Rs. 5000 credited as loan disbursement to A/c XX1234',
+      'loan_disbursement',
+      'in',
+    ),
+    (
+      'Rs. 500 debited for loan repayment from A/c XX1234',
+      'loan_repayment',
+      'out',
+    ),
+    (
+      'Rs. 500 debited for mutual fund SIP from A/c XX1234',
+      'investment',
+      'out',
+    ),
+    (
+      'Rs. 500 credited as investment redemption to A/c XX1234',
+      'redemption',
+      'in',
+    ),
+  ]) {
+    test('classifies financial alert: ${sample.$2}', () {
+      final entry = parser
+          .parse(sample.$1)!
+          .toEntry(source: 'sms', sourceId: sample.$2);
+      expect(entry.type, sample.$2);
+      expect(entry.cashDirection, sample.$3);
+      expect(entry.status, 'pending');
+    });
+  }
 
   test('ignores OTP and failed payment messages', () {
     expect(parser.parse('Your OTP is 123456'), isNull);

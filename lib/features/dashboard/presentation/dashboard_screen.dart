@@ -128,24 +128,27 @@ class _HomePageState extends State<HomePage> {
                   ?.copyWith(fontSize: 29),
             ),
             Text(
-              'of ${Money.formatPaise(budget)} budget',
+              store.budgets.cycleStartDay == 1
+                  ? 'of ${Money.formatPaise(budget)} budget'
+                  : 'Calendar month; salary-cycle budget is shown in Budgets',
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(fontSize: 11),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: LinearProgressIndicator(
-            minHeight: 4,
-            value: budget <= 0 ? 0 : (monthTotal / budget).clamp(0.0, 1.0),
-            backgroundColor: scheme.outlineVariant,
-            color: monthTotal > budget
-                ? const Color(0xFFBD445F)
-                : scheme.primary,
+        if (store.budgets.cycleStartDay == 1)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: LinearProgressIndicator(
+              minHeight: 4,
+              value: budget <= 0 ? 0 : (monthTotal / budget).clamp(0.0, 1.0),
+              backgroundColor: scheme.outlineVariant,
+              color: monthTotal > budget
+                  ? const Color(0xFFBD445F)
+                  : scheme.primary,
+            ),
           ),
-        ),
         const SizedBox(height: 24),
         SizedBox(
           height: 112,

@@ -1,5 +1,6 @@
 import '../../receipts/presentation/receipt_scanner.dart';
 import '../../settings/presentation/settings.dart';
+import '../../planning/presentation/financial_pages.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import '../../../shared/widgets/common.dart';
 Future<bool?> showQuickExpenseSheet(BuildContext context) =>
     showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (sheet) => Padding(
         padding: const EdgeInsets.all(20),
@@ -18,6 +20,14 @@ Future<bool?> showQuickExpenseSheet(BuildContext context) =>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Add Expense', style: Theme.of(context).textTheme.titleLarge),
+            ListTile(
+              leading: const Icon(Icons.bolt_outlined),
+              title: const Text('Quick Expense Templates'),
+              onTap: () {
+                Navigator.pop(sheet);
+                openPage(context, const ExpenseTemplatesPage());
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: const Text('Manual Entry'),

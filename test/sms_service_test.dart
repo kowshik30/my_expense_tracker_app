@@ -104,7 +104,7 @@ void main() {
     expect(await SmsService.scan(store, automatic: true), 2);
     expect(
       store.entries.map((e) => e.type),
-      containsAll(['expense', 'income']),
+      containsAll(['expense', 'transfer']),
     );
     expect(store.entries.every((e) => e.status == 'pending'), true);
     expect(alerts, 2);

@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../shared/models/models.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../core/services/financial_foundation.dart';
 
 class EntryForm extends StatefulWidget {
   const EntryForm({
@@ -184,7 +185,9 @@ class _EntryFormState extends State<EntryForm> {
     return Scaffold(
       appBar: AppBar(
         title: AppText(
-          widget.entry == null || widget.duplicate
+          widget.entry == null ||
+                  widget.duplicate ||
+                  !store.entries.any((e) => e.id == entry.id)
               ? 'Add transaction'
               : 'Edit transaction',
         ),
@@ -248,16 +251,13 @@ class _EntryFormState extends State<EntryForm> {
                 labelText: tr(context, 'Transaction type'),
               ),
               items: [
-                for (final t in [
-                  'expense',
-                  'income',
-                  'refund',
-                  'transfer',
-                  'investment',
-                ])
-                  DropdownMenuItem(value: t, child: AppText(t)),
+                for (final t in transactionTypes.entries)
+                  DropdownMenuItem(value: t.key, child: AppText(t.value)),
               ],
-              onChanged: (v) => setState(() => entry.type = v!),
+              onChanged: (v) => setState(() {
+                entry.type = v!;
+                entry.cashDirection = null;
+              }),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
@@ -319,11 +319,66 @@ class _EntryFormState extends State<EntryForm> {
               ],
               onChanged: (v) => entry.method = v!,
             ),
-            SwitchListTile(
-              title: const AppText('Essential spending'),
-              value: entry.essential,
-              onChanged: (v) => setState(() => entry.essential = v),
+            DropdownButtonFormField<String>(
+              initialValue: entry.nature,
+              decoration: const InputDecoration(
+                labelText: 'Spending classification',
+              ),
+              items: [
+                for (final n in ['essential', 'non-essential', 'unclassified'])
+                  DropdownMenuItem(value: n, child: Text(n)),
+              ],
+              onChanged: (v) => setState(() {
+                entry.classification = v;
+                entry.essential = v == 'essential';
+              }),
             ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue:
+                  FinancialLedger(store).accounts
+                      .any((a) => a['id'] == entry.accountId)
+                  ? entry.accountId
+                  : '',
+              decoration: const InputDecoration(labelText: 'Tracked account'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('Unassigned')),
+                for (final a in FinancialLedger(store).accounts)
+                  DropdownMenuItem(
+                    value: a['id'] as String,
+                    child: Text('${a['name']}'),
+                  ),
+              ],
+              onChanged: (v) => entry.accountId = v ?? '',
+            ),
+            if ([
+              'transfer',
+              'settlement',
+              'investment',
+              'redemption',
+            ].contains(entry.type))
+              DropdownButtonFormField<String>(
+                initialValue:
+                    FinancialLedger(store).accounts
+                        .any((a) => a['id'] == entry.toAccountId)
+                    ? entry.toAccountId
+                    : '',
+                decoration: const InputDecoration(
+                  labelText: 'Destination account',
+                ),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('External / unspecified'),
+                  ),
+                  for (final a in FinancialLedger(store).accounts)
+                    DropdownMenuItem(
+                      value: a['id'] as String,
+                      child: Text('${a['name']}'),
+                    ),
+                ],
+                onChanged: (v) => entry.toAccountId = v ?? '',
+              ),
             SwitchListTile(
               title: const AppText('Recurring payment'),
               value: entry.recurring,

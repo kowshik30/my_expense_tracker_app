@@ -78,7 +78,11 @@ void main() {
     await launch(tester);
     await tester.tap(find.text('History').last);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Pending approvals'));
+    await tester.scrollUntilVisible(
+      find.text('Pending approvals'),
+      150,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pending approvals'));
     await tester.pumpAndSettle();
@@ -225,12 +229,13 @@ void main() {
             .data,
         '₹230.00',
       );
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('history-monthly-card')),
-          matching: find.text('Food and Dining'),
-        ),
+      final foodLegend = find.descendant(
+        of: find.byKey(const ValueKey('history-monthly-card')),
+        matching: find.text('Food and Dining'),
       );
+      await tester.ensureVisible(foodLegend);
+      await tester.pumpAndSettle();
+      await tester.tap(foodLegend);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('history-monthly-donut')), findsNothing);
       expect(find.text('Monthly meal'), findsOneWidget);

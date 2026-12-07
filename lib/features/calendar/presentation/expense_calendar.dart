@@ -146,6 +146,15 @@ class _ExpenseCalendarState extends State<ExpenseCalendar> {
           'Longest recorded under-budget streak',
           '${summary.streak} days',
         ),
+        Metric(
+          'Average per elapsed calendar day',
+          Money.formatPaise(summary.average),
+        ),
+        Metric('Recorded under-budget days', '${summary.underBudget} days'),
+        Metric(
+          'Longest confirmed no-spend streak',
+          '${summary.noSpendStreak} days',
+        ),
         const Text(
           'A blank day means no recorded expense, not proof of no spending. Historical daily limits are used when captured; otherwise the configured limit is shown.',
         ),

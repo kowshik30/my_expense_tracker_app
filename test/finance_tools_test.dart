@@ -52,7 +52,7 @@ void main() {
       existingEntry: record['entryId'] as String,
       existingSplit: id,
     );
-    expect(store.entries.length, 1);
+    expect(store.entries.where((e) => e.type == 'expense').length, 1);
     expect(store.stats().monthlySpent, 60000);
     expect(actions.balances['a'], 40000);
     await expectLater(
@@ -328,7 +328,7 @@ void main() {
       await FinanceActions(store).confirmRecurring(bill, payment);
       expect(store.documents['recurring']!['emi']!['paidInstallments'], 2);
       expect(store.documents['recurring']!['emi']!['status'], 'completed');
-      expect(store.entries.length, 1);
+      expect(store.entries.where((e) => e.type == 'expense').length, 1);
     },
   );
   test('automatic matching links an approved recurring payment without duplicating it', () async {
@@ -343,7 +343,7 @@ void main() {
     await store.save(entry);
     expect(await FinanceActions(store).matchRecurring(entry), true);
     expect(await FinanceActions(store).matchRecurring(entry), false);
-    expect(store.entries.length, 1);
+    expect(store.entries.where((e) => e.type == 'expense').length, 1);
     expect(store.documents['recurring']!['net']!['next'], '2027-01-17');
   });
   test('equal and percentage allocations preserve every paise', () {
@@ -371,7 +371,8 @@ void main() {
       await actions.settle(split, 'a', 30000);
       expect(actions.balances['a'], 0);
       expect(store.stats().monthlySpent, 40000);
-      expect(store.entries.length, 1);
+      expect(store.entries.where((e) => e.type == 'expense').length, 1);
+      expect(store.entries.where((e) => e.type == 'settlement').length, 2);
       await expectLater(actions.settle(split, 'a', 1), throwsFormatException);
     },
   );

@@ -1,17 +1,224 @@
 import '../../calendar/presentation/expense_calendar.dart';
 import '../../planning/presentation/planning_extensions.dart';
+import '../../reports/presentation/final_reports.dart';
+import '../../planning/presentation/financial_pages.dart';
 import '../../../core/localization/strings.dart';
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../shared/models/models.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/category_spending_card.dart';
+import '../../../shared/widgets/record_editor.dart';
 import '../../expenses/presentation/entry_form.dart';
+
+class DeletedTransactionsPage extends StatelessWidget {
+  const DeletedTransactionsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final store = LedgerScope.of(context).store;
+    final rows = store.entries
+        .where(
+          (e) =>
+              e.deleted &&
+              DateTime.now().toUtc().difference(e.updated).inDays <= 30,
+        )
+        .toList();
+    return PageBody(
+      title: 'Recently deleted',
+      children: [
+        const Text(
+          'Restore records deleted within the last 30 days. Deletion markers remain available for synchronization.',
+        ),
+        if (rows.isEmpty) empty('No recently deleted transactions.'),
+        for (final e in rows)
+          ListTile(
+            title: Text('${e.merchant} · ${Money.formatPaise(e.amount)}'),
+            subtitle: Text(dayKey(e.date)),
+            trailing: TextButton(
+              onPressed: () =>
+                  perform(context, () => store.save(e.copy()..deleted = false)),
+              child: const Text('Restore'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class BulkTransactionsPage extends StatefulWidget {
+  const BulkTransactionsPage({super.key});
+  @override
+  State<BulkTransactionsPage> createState() => _BulkTransactionsPageState();
+}
+
+class _BulkTransactionsPageState extends State<BulkTransactionsPage> {
+  final selected = <String>{};
+  int count = 100;
+  String query = '';
+  @override
+  Widget build(BuildContext context) {
+    final store = LedgerScope.of(context).store;
+    final rows =
+        store.entries
+            .where(
+              (e) =>
+                  e.confirmed &&
+                  '${e.merchant} ${e.category} ${e.description}'
+                      .toLowerCase()
+                      .contains(query.toLowerCase()),
+            )
+            .toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+    final chosen = rows.where((e) => selected.contains(e.id)).toList();
+    return PageBody(
+      title: 'Bulk edit and export',
+      children: [
+        TextField(
+          decoration: const InputDecoration(labelText: 'Search transactions'),
+          onChanged: (v) => setState(() => query = v),
+        ),
+        Text('${chosen.length} selected'),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: () =>
+                  setState(() => selected.addAll(rows.map((e) => e.id))),
+              child: const Text('Select matching'),
+            ),
+            TextButton(
+              onPressed: () => setState(selected.clear),
+              child: const Text('Clear selection'),
+            ),
+            FilledButton(
+              onPressed: chosen.isEmpty
+                  ? null
+                  : () => perform(context, () async {
+                      final r = await editRecord(
+                        context,
+                        'Edit selected transactions',
+                        [
+                          RecordField(
+                            'category',
+                            'Category',
+                            choices: {'': 'Keep existing', ...store.categories},
+                          ),
+                          const RecordField(
+                            'nature',
+                            'Spending classification',
+                            choices: {
+                              '': 'Keep existing',
+                              'essential': 'Essential',
+                              'non-essential': 'Non-essential',
+                              'unclassified': 'Unclassified',
+                            },
+                          ),
+                        ],
+                      );
+                      if (r == null) return;
+                      await store.db.transaction(() async {
+                        for (final e in chosen) {
+                          final next = e.copy();
+                          if (r['category'] != '') {
+                            next.category = r['category'] as String;
+                          }
+                          if (r['nature'] != '') {
+                            next.classification = r['nature'] as String;
+                            next.essential = r['nature'] == 'essential';
+                          }
+                          await store.save(next);
+                        }
+                      });
+                    }),
+              child: const Text('Edit selected'),
+            ),
+            OutlinedButton(
+              onPressed: chosen.isEmpty
+                  ? null
+                  : () => perform(context, () async {
+                      if (!await confirm(
+                        context,
+                        'Export selected transactions?',
+                        'The CSV includes recorded amounts and merchant names. Sharing requires your choice in the device share sheet.',
+                      )) {
+                        return;
+                      }
+                      String cell(Object? v) {
+                        var text = '${v ?? ''}';
+                        if (RegExp(r'^[=+@-]').hasMatch(text)) {
+                          text = "'$text";
+                        }
+                        return '"${text.replaceAll('"', '""')}"';
+                      }
+
+                      final csv = [
+                        [
+                          'ID',
+                          'Date',
+                          'Type',
+                          'Category',
+                          'Merchant',
+                          'Amount INR',
+                          'Account masked',
+                        ],
+                        for (final e in chosen)
+                          [
+                            e.id,
+                            dayKey(e.date),
+                            e.type,
+                            e.category,
+                            e.merchant,
+                            moneyInput(e.amount),
+                            maskAccount(e.account),
+                          ],
+                      ].map((row) => row.map(cell).join(',')).join('\r\n');
+                      await SharePlus.instance.share(
+                        ShareParams(
+                          files: [
+                            XFile.fromData(
+                              Uint8List.fromList(utf8.encode(csv)),
+                              name: 'selected-transactions.csv',
+                              mimeType: 'text/csv',
+                            ),
+                          ],
+                          fileNameOverrides: ['selected-transactions.csv'],
+                        ),
+                      );
+                    }),
+              child: const Text('Export selected CSV'),
+            ),
+          ],
+        ),
+        for (final e in rows.take(count))
+          CheckboxListTile(
+            value: selected.contains(e.id),
+            title: Text('${e.merchant} · ${Money.formatPaise(e.amount)}'),
+            subtitle: Text(
+              '${dayKey(e.date)} · ${store.categories[e.category] ?? e.category}',
+            ),
+            onChanged: (v) => setState(() {
+              if (v == true) {
+                selected.add(e.id);
+              } else {
+                selected.remove(e.id);
+              }
+            }),
+          ),
+        if (rows.length > count)
+          TextButton(
+            onPressed: () => setState(() => count += 100),
+            child: const Text('Load more'),
+          ),
+      ],
+    );
+  }
+}
 
 class TransactionsPage extends StatefulWidget {
   const TransactionsPage({super.key, this.category, this.date, this.month});
@@ -24,6 +231,7 @@ class TransactionsPage extends StatefulWidget {
 class _TransactionsPageState extends State<TransactionsPage> {
   String query = '', sort = 'Date';
   bool calendar = false;
+  int visibleCount = 100;
   Map<String, String> filters = {};
   DateTimeRange? range;
   DateTime selectedMonth = indiaNow();
@@ -186,6 +394,49 @@ class _TransactionsPageState extends State<TransactionsPage> {
       children: [
         if (showMonthlyChart) viewSelector,
         if (showMonthlyChart)
+          ExpansionTile(
+            title: const Text('Financial activity'),
+            children: [
+              ListTile(
+                title: const Text('Income and cash flow'),
+                onTap: () => openPage(context, const FinancialActivityPage()),
+              ),
+              ListTile(
+                title: const Text('Refunds and cashback'),
+                onTap: () => openPage(
+                  context,
+                  const FinancialActivityPage(mode: 'refunds'),
+                ),
+              ),
+              ListTile(
+                title: const Text('Investment transactions'),
+                onTap: () => openPage(
+                  context,
+                  const FinancialActivityPage(mode: 'investments'),
+                ),
+              ),
+              ListTile(
+                title: const Text('Accounts and wallets'),
+                onTap: () => openPage(context, const AccountsPage()),
+              ),
+              ListTile(
+                title: const Text('Loans and money movements'),
+                onTap: () => openPage(
+                  context,
+                  const FinancialActivityPage(mode: 'loans'),
+                ),
+              ),
+              ListTile(
+                title: const Text('Bulk edit and export'),
+                onTap: () => openPage(context, const BulkTransactionsPage()),
+              ),
+              ListTile(
+                title: const Text('Recently deleted'),
+                onTap: () => openPage(context, const DeletedTransactionsPage()),
+              ),
+            ],
+          ),
+        if (showMonthlyChart)
           featureLink(
             context,
             'Split Expenses',
@@ -305,7 +556,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
           empty(
             'No matching transactions. Add your first expense with the + button.',
           ),
-        for (final e in rows)
+        if (rows.length > visibleCount)
+          TextButton(
+            onPressed: () => setState(() => visibleCount += 100),
+            child: Text('Load more (${rows.length - visibleCount} remaining)'),
+          ),
+        for (final e in rows.take(visibleCount))
           Card(
             child: ListTile(
               leading: CircleAvatar(

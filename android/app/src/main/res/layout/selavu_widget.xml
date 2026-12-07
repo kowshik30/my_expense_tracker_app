@@ -1,6 +1,8 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp" android:background="#EAF5EF">
-  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="My Expense Tracker" android:textSize="18sp" android:textStyle="bold" android:textColor="#14251D"/>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp" android:background="#EDF3FD">
+  <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="My Expense Tracker" android:textSize="12sp" android:textStyle="bold" android:textColor="#14251D"/>
   <TextView android:id="@+id/widget_today" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="#14251D"/>
   <TextView android:id="@+id/widget_remaining" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#14251D"/>
+  <TextView android:id="@+id/widget_monthly" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#14251D"/>
+  <TextView android:id="@+id/widget_month_remaining" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#14251D"/>
   <Button android:id="@+id/widget_add" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+ Add Expense"/>
 </LinearLayout>

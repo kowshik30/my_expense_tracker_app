@@ -124,12 +124,60 @@ const SCHEMA = {
     "Status",
     "Updated At",
     "Metadata JSON"
+  ],
+  "Accounts": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Savings Contributions": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Merchant Rules": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Expense Templates": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Refund Plans": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "User Preferences": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
   ]
 };
 
 // SCHEMA is included above this code in the delivered Code.gs.
 // Bound to your private Google Sheet. No OAuth client ID or client secret needed.
-const CONNECTOR_VERSION = '2026-12-06.4';
+const CONNECTOR_VERSION = '2026-12-07.1';
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Expense Tracker')
     .addItem('Initialize template', 'setupTemplate')

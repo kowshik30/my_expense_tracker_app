@@ -1,0 +1,41 @@
+{
+  "environment": "Android emulator, isolated synthetic ledgers",
+  "measurements": [
+    {
+      "transactions": 1000,
+      "ledgerLoadMs": 126,
+      "chartAggregationMs": 3.592,
+      "homeFirstSettledFrameMs": 2142,
+      "historyFirstSettledFrameMs": 868,
+      "scrollSettledMs": 2362,
+      "processRssBytes": 535945216,
+      "measuredFrames": 67,
+      "frameBuildRasterP90Ms": 50.004,
+      "note": "Android emulator debug build, synthetic in-memory database and DemoCipher. Excludes disk/Keystore startup and real network sync."
+    },
+    {
+      "transactions": 10000,
+      "ledgerLoadMs": 205,
+      "chartAggregationMs": 9.713,
+      "homeFirstSettledFrameMs": 742,
+      "historyFirstSettledFrameMs": 729,
+      "scrollSettledMs": 2035,
+      "processRssBytes": 558161920,
+      "measuredFrames": 66,
+      "frameBuildRasterP90Ms": 42.807,
+      "note": "Android emulator debug build, synthetic in-memory database and DemoCipher. Excludes disk/Keystore startup and real network sync."
+    },
+    {
+      "transactions": 50000,
+      "ledgerLoadMs": 918,
+      "chartAggregationMs": 38.693,
+      "homeFirstSettledFrameMs": 944,
+      "historyFirstSettledFrameMs": 746,
+      "scrollSettledMs": 1962,
+      "processRssBytes": 678248448,
+      "measuredFrames": 63,
+      "frameBuildRasterP90Ms": 47.175,
+      "note": "Android emulator debug build, synthetic in-memory database and DemoCipher. Excludes disk/Keystore startup and real network sync."
+    }
+  ]
+}

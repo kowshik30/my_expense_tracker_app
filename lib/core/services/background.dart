@@ -10,6 +10,7 @@ import '../../shared/repositories/ledger_store.dart';
 import 'google_service.dart';
 import 'notifications.dart';
 import 'sms_service.dart';
+import 'finance_tools.dart';
 import '../utils/money.dart';
 
 import 'package:flutter/services.dart';
@@ -75,6 +76,27 @@ void backgroundDispatcher() {
       await notifications.smartBudgetRecommendation(store);
       await notifications.summaries(store);
       await notifications.refreshReminders(store);
+      if (Platform.isAndroid) {
+        final stats = store.stats(),
+            visible = store.settings['widgetDetails'] == true;
+        await const MethodChannel(
+          'selavu/device',
+        ).invokeMethod<void>('updateWidget', {
+          'day': dayKey(stats.now),
+          'today': visible
+              ? 'Today: ${Money.formatPaise(stats.todaySpent)}'
+              : 'Open My Expense Tracker',
+          'remaining': visible
+              ? 'Remaining: ${Money.formatPaise(SmartBudget(store).effective - stats.todaySpent)}'
+              : 'Financial details hidden',
+          'monthly': visible
+              ? 'Calendar month: ${Money.formatPaise(stats.monthlySpent)}'
+              : 'Financial details hidden',
+          'monthRemaining': visible
+              ? 'Cycle remaining: ${Money.formatPaise(SmartBudget(store).remaining)}'
+              : 'Open My Expense Tracker',
+        });
+      }
       return true;
     } catch (_) {
       try {

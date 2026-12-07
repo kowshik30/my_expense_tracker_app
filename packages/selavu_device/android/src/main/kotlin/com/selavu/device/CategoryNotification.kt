@@ -26,14 +26,26 @@ object CategoryNotification {
             manager.createNotificationChannel(NotificationChannel(channel, "Detected transactions", NotificationManager.IMPORTANCE_HIGH))
         }
         val views = RemoteViews(context.packageName, R.layout.notification_categories)
-        views.setTextViewText(R.id.category_amount, body.substringBefore(". Choose"))
+        val summary = values["summary"] as? String ?: body.substringBefore(". Choose")
+        views.setTextViewText(R.id.category_amount, summary)
+        views.setTextViewText(R.id.category_message, body)
         val night = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val textColor = android.graphics.Color.parseColor(if (night) "#84BDFF" else "#123E68")
         views.setTextColor(R.id.category_amount, textColor)
         views.setTextColor(R.id.category_hint, textColor)
-        val choices = listOf("Food", "Snack", "Groceries", "Investment", "Others", "Reject")
+        views.setTextColor(R.id.category_message, textColor)
+        val configured = (values["choices"] as? List<*>)?.mapNotNull { it as? Map<*, *> }?.take(5)
+        val choices = if (configured?.size == 5) configured.map { "category:${it["id"]}" } + "Reject" else listOf("Food", "Snack", "Groceries", "Investment", "Others", "Reject")
         val controls = listOf(R.id.category_food, R.id.category_snack, R.id.category_groceries, R.id.category_investment, R.id.category_others, R.id.category_reject)
+        val review = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply { data = Uri.parse("selavu:///approvals") }
+        val pendingReview = review?.let { PendingIntent.getActivity(context, id, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+        if (values["requiresUnlock"] == true) views.setTextViewText(R.id.category_hint, "Unlock the app to review this payment")
         choices.forEachIndexed { index, choice ->
+            if (index < 5 && configured?.size == 5) views.setTextViewText(controls[index], configured[index]["label"].toString())
+            if (values["requiresUnlock"] == true && pendingReview != null) {
+                views.setOnClickPendingIntent(controls[index], pendingReview)
+                return@forEachIndexed
+            }
             val intent = Intent("com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver.ACTION_TAPPED")
                 .setComponent(ComponentName(context.packageName, "com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"))
                 .setData(Uri.parse("selavu://notification/$id/$choice"))
@@ -49,8 +61,12 @@ object CategoryNotification {
             views.setOnClickPendingIntent(controls[index], pending)
         }
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channel) else Notification.Builder(context)
+        if (pendingReview != null) {
+            builder.setContentIntent(pendingReview)
+            builder.addAction(Notification.Action.Builder(null, "Edit / More Categories", pendingReview).build())
+        }
         builder.setSmallIcon(context.resources.getIdentifier("ic_stat_selavu", "drawable", context.packageName))
-            .setContentTitle(title).setContentText(body.substringBefore(". Choose"))
+            .setContentTitle(title).setContentText(summary)
             .setPriority(Notification.PRIORITY_HIGH)
             .setVisibility(if (values["hidden"] == true) Notification.VISIBILITY_PRIVATE else Notification.VISIBILITY_PUBLIC)
             .setAutoCancel(false)

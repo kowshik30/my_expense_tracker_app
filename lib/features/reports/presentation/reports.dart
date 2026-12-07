@@ -1,4 +1,5 @@
 import '../../../core/services/finance_tools.dart';
+import '../../../core/services/financial_foundation.dart';
 import '../../../core/localization/strings.dart';
 
 import 'dart:convert';
@@ -12,52 +13,8 @@ import '../../../core/utils/money.dart';
 import '../../../shared/widgets/common.dart';
 import '../../dashboard/presentation/analytics_page.dart';
 
-List<String> spendingInsights(dynamic store) {
-  final stats = store.stats() as LedgerStats;
-  final now = stats.now;
-  final category = stats.categories(stats.month);
-  final ordered = category.entries.toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  final previous = store.entries
-      .where(
-        (Entry e) =>
-            e.confirmed && sameMonth(e.date, DateTime(now.year, now.month - 1)),
-      )
-      .cast<Entry>();
-  final previousCategories = stats.categories(previous);
-  final food = category['food'] ?? 0;
-  final previousFood = previousCategories['food'] ?? 0;
-  final online = stats.month
-      .where(
-        (e) =>
-            e.type == 'expense' &&
-            RegExp('swiggy|zomato', caseSensitive: false).hasMatch(e.merchant),
-      )
-      .length;
-  final weekend = stats.spent(stats.month.where((e) => e.date.weekday >= 6));
-  final weekday = stats.spent(stats.month.where((e) => e.date.weekday < 6));
-  final weekendDays = List.generate(
-    now.day,
-    (i) => DateTime(now.year, now.month, i + 1),
-  ).where((d) => d.weekday >= 6).length;
-  final weekdayDays = now.day - weekendDays;
-  return [
-    if (ordered.isNotEmpty)
-      'Your largest spending category is ${store.categories[ordered.first.key] ?? ordered.first.key}: ${Money.formatPaise(ordered.first.value)}.',
-    if (previousFood > 0)
-      'Food spending changed by ${((food - previousFood) * 100 / previousFood).toStringAsFixed(1)}% versus the full previous month.',
-    'Average daily spending: ${Money.formatPaise(stats.monthlySpent ~/ now.day)}.',
-    'Online food orders: $online this month.${online >= 5 ? ' Swiggy un family member aayiduchu pola!' : ''}',
-    'Non-essential spending: ${Money.formatPaise(stats.monthlySpent - stats.essential)}.',
-    'Regretted purchases: ${Money.formatPaise(stats.spent(stats.month.where((e) => e.regret == 'regretted')))}.',
-    if ((category['tea'] ?? 0) > 0)
-      'Tea and snacks: ${Money.formatPaise(category['tea']!)}. Tea kadaiya vaangidu da!',
-    if (weekdayDays > 0 && weekendDays > 0)
-      'Weekend daily average: ${Money.formatPaise(weekend ~/ weekendDays)}; weekday daily average: ${Money.formatPaise(weekday ~/ weekdayDays)}.${weekend / weekendDays > weekday / weekdayDays ? ' Weekend vandha wallet-ku leave illa da!' : ''}',
-    'Estimated month-end spending: ${Money.formatPaise(projectedWithRecurring(store, stats))}. Includes known upcoming recurring payments once.',
-    if (stats.projection > store.budgets.monthLimit(now)) 'Your current spending rate may exceed the monthly budget. Try the recommended daily limit.',
-  ];
-}
+List<String> spendingInsights(dynamic store) =>
+    SpendingAnalysis(store).insights();
 
 class InsightsPage extends StatelessWidget {
   const InsightsPage({super.key});
@@ -94,6 +51,9 @@ class ReportsPage extends StatefulWidget {
 
 class _ReportsPageState extends State<ReportsPage> {
   String period = 'Monthly';
+  String category = '', account = '', type = '';
+  bool hideAmounts = false;
+  DateTimeRange? custom;
   DateTime selected = indiaNow();
   (DateTime, DateTime) bounds() {
     final start = DateTime(selected.year, selected.month, selected.day);
@@ -102,6 +62,21 @@ class _ReportsPageState extends State<ReportsPage> {
       'Weekly' => (
         start.subtract(Duration(days: start.weekday - 1)),
         start.add(Duration(days: 8 - start.weekday)),
+      ),
+      'Annual' => (DateTime(selected.year), DateTime(selected.year + 1)),
+      'Salary cycle' => (
+        LedgerScope.of(context).store.budgets.cycle(selected).start,
+        LedgerScope.of(context).store.budgets.cycle(selected).end,
+      ),
+      'Custom' => (
+        custom?.start ?? DateTime(selected.year, selected.month),
+        custom == null
+            ? DateTime(selected.year, selected.month + 1)
+            : DateTime(
+                custom!.end.year,
+                custom!.end.month,
+                custom!.end.day + 1,
+              ),
       ),
       _ => (
         DateTime(selected.year, selected.month),
@@ -121,13 +96,22 @@ class _ReportsPageState extends State<ReportsPage> {
     final store = LedgerScope.of(context).store;
     final stats = store.stats();
     final (start, end) = bounds();
-    final rows = stats.period(start, end);
-    final old = stats.period(
-      period == 'Monthly'
-          ? DateTime(start.year, start.month - 1)
-          : start.subtract(end.difference(start)),
-      start,
-    );
+    bool matches(Entry e) =>
+        (category.isEmpty || e.category == category) &&
+        (account.isEmpty ||
+            e.accountId == account ||
+            e.toAccountId == account) &&
+        (type.isEmpty || e.type == type);
+    final rows = stats.period(start, end).where(matches).toList();
+    final old = stats
+        .period(
+          period == 'Monthly'
+              ? DateTime(start.year, start.month - 1)
+              : start.subtract(end.difference(start)),
+          start,
+        )
+        .where(matches)
+        .toList();
     final income = rows
         .where((e) => e.type == 'income')
         .fold<int>(0, (s, e) => s + e.amount);
@@ -141,7 +125,12 @@ class _ReportsPageState extends State<ReportsPage> {
     }
     final frequent = merchants.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final budget = period == 'Monthly'
+    final budget = period == 'Annual'
+        ? List.generate(
+            12,
+            (i) => DateTime(start.year, i + 1),
+          ).fold<int>(0, (s, d) => s + store.budgets.monthLimit(d))
+        : ['Monthly', 'Salary cycle'].contains(period)
         ? store.budgets.monthLimit(start)
         : List.generate(
             end.difference(start).inDays,
@@ -150,11 +139,16 @@ class _ReportsPageState extends State<ReportsPage> {
     final metrics = {
       'Total income': Money.formatPaise(income),
       'Total spending': Money.formatPaise(spending),
-      'Net cash flow': Money.formatPaise(
+      'Net cash flow (all transactions in period)': Money.formatPaise(
         FinanceActions(store).cashFlow(start, end),
       ),
       'Essential spending': Money.formatPaise(essential),
-      'Non-essential spending': Money.formatPaise(spending - essential),
+      'Non-essential spending': Money.formatPaise(
+        stats.spent(rows.where((e) => e.nature == 'non-essential')),
+      ),
+      'Unclassified spending': Money.formatPaise(
+        stats.spent(rows.where((e) => e.nature == 'unclassified')),
+      ),
       'Budget': Money.formatPaise(budget),
       'Remaining budget': Money.formatPaise(budget - spending),
       'Savings rate': income == 0
@@ -186,17 +180,17 @@ class _ReportsPageState extends State<ReportsPage> {
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(bottom: 6),
                   child: pw.Text(
-                    '${m.key}: ${m.value.replaceAll('₹', 'INR ')}',
+                    '${m.key}: ${hideAmounts ? 'Hidden' : m.value.replaceAll('₹', 'INR ')}',
                   ),
                 ),
               pw.Header(level: 1, text: 'Category breakdown'),
               for (final c in stats.categories(rows).entries)
                 pw.Text(
-                  '${store.categories[c.key] ?? c.key}: INR ${moneyInput(c.value)}',
+                  '${store.categories[c.key] ?? c.key}: ${hideAmounts ? 'Hidden' : 'INR ${moneyInput(c.value)}'}',
                 ),
               pw.SizedBox(height: 16),
               pw.Text(
-                'Savings rate is net cash flow / income. Actual goal contributions are tracked separately. Based only on recorded confirmed transactions.',
+                'Savings rate is (income - personal consumption) / income. Actual goal contributions are tracked separately. Based only on recorded confirmed transactions.',
               ),
             ],
           ),
@@ -235,7 +229,7 @@ class _ReportsPageState extends State<ReportsPage> {
               e.id,
               dayKey(e.date),
               '${e.date.hour}:${e.date.minute}',
-              moneyInput(e.amount),
+              hideAmounts ? 'Hidden' : moneyInput(e.amount),
               e.type,
               store.categories[e.category] ?? e.category,
               e.merchant,
@@ -281,20 +275,87 @@ class _ReportsPageState extends State<ReportsPage> {
         ),
       ],
       children: [
-        SegmentedButton<String>(
-          segments: [
-            for (final p in ['Daily', 'Weekly', 'Monthly'])
-              ButtonSegment(value: p, label: AppText(p)),
+        DropdownButtonFormField<String>(
+          initialValue: period,
+          decoration: const InputDecoration(labelText: 'Report period'),
+          items: [
+            for (final p in [
+              'Daily',
+              'Weekly',
+              'Monthly',
+              'Annual',
+              'Salary cycle',
+              'Custom',
+            ])
+              DropdownMenuItem(value: p, child: Text(p)),
           ],
-          selected: {period},
-          onSelectionChanged: (v) => setState(() => period = v.first),
+          onChanged: (v) => setState(() => period = v!),
+        ),
+        if (period == 'Custom')
+          TextButton(
+            onPressed: () async {
+              final range = await showDateRangePicker(
+                context: context,
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+                initialDateRange: custom,
+              );
+              if (range != null && mounted) setState(() => custom = range);
+            },
+            child: const Text('Choose custom dates'),
+          ),
+        DropdownButtonFormField<String>(
+          initialValue: category,
+          decoration: const InputDecoration(labelText: 'Category filter'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('All categories')),
+            for (final c in store.categories.entries)
+              DropdownMenuItem(value: c.key, child: Text(c.value)),
+          ],
+          onChanged: (v) => setState(() => category = v!),
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: account,
+          decoration: const InputDecoration(labelText: 'Account filter'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('All accounts')),
+            for (final a in FinancialLedger(store).accounts)
+              DropdownMenuItem(
+                value: a['id'] as String,
+                child: Text('${a['name']}'),
+              ),
+          ],
+          onChanged: (v) => setState(() => account = v!),
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: type,
+          decoration: const InputDecoration(
+            labelText: 'Transaction type filter',
+          ),
+          items: [
+            const DropdownMenuItem(
+              value: '',
+              child: Text('All transaction types'),
+            ),
+            for (final t in transactionTypes.entries)
+              DropdownMenuItem(value: t.key, child: Text(t.value)),
+          ],
+          onChanged: (v) => setState(() => type = v!),
+        ),
+        SwitchListTile(
+          title: const Text('Hide amounts in reports and exports'),
+          value: hideAmounts,
+          onChanged: (v) => setState(() => hideAmounts = v),
         ),
         const SizedBox(height: 12),
         AppText(
           '${dayKey(start)} — ${dayKey(end.subtract(const Duration(days: 1)))}',
         ),
         for (final m in metrics.entries)
-          ListTile(title: AppText(m.key), trailing: AppText(m.value)),
+          ListTile(
+            title: AppText(m.key),
+            trailing: AppText(hideAmounts ? 'Hidden' : m.value),
+          ),
         const Divider(),
         AppText(
           'Category breakdown',
@@ -303,7 +364,9 @@ class _ReportsPageState extends State<ReportsPage> {
         for (final c in stats.categories(rows).entries)
           ListTile(
             title: AppText(store.categories[c.key] ?? c.key),
-            trailing: AppText(Money.formatPaise(c.value)),
+            trailing: AppText(
+              hideAmounts ? 'Hidden' : Money.formatPaise(c.value),
+            ),
           ),
         const AppText(
           'Net cash flow includes actual payments, investments, loans and split settlements. Personal consumption includes only your share; internal transfers, pending approvals and deleted entries are excluded. Refunds reduce the linked purchase category.',

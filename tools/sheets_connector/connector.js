@@ -1,6 +1,6 @@
 // SCHEMA is included above this code in the delivered Code.gs.
 // Bound to your private Google Sheet. No OAuth client ID or client secret needed.
-const CONNECTOR_VERSION = '2026-12-06.4';
+const CONNECTOR_VERSION = '2026-12-07.1';
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Expense Tracker')
     .addItem('Initialize template', 'setupTemplate')

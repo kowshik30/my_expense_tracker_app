@@ -55,3 +55,5 @@ android/key.properties
 *.sqlite-shm
 *.sqlite-wal
 selavu-backup*.json
+*.apk
+*.zip

@@ -22,7 +22,7 @@ void main() {
   tearDown(() => store.dispose());
   test('new real ledger is empty and has all default categories', () {
     expect(store.entries, isEmpty);
-    expect(store.categories.length, 26);
+    expect(store.categories.length, defaultCategories.length);
   });
   test(
     'new expense callbacks distinguish additions and approval from edits',
@@ -89,7 +89,15 @@ void main() {
       'transfer',
       'investment',
     ]) {
-      await store.save(Entry(amount: 10000, type: type, date: date));
+      await store.save(
+        Entry(
+          id: type == 'expense' ? 'original-test-purchase' : null,
+          amount: 10000,
+          type: type,
+          date: date,
+          linkedId: type == 'refund' ? 'original-test-purchase' : '',
+        ),
+      );
     }
     await store.save(Entry(amount: 90000, status: 'pending', date: date));
     await store.save(Entry(amount: 90000, status: 'rejected', date: date));
@@ -240,10 +248,18 @@ void main() {
         'name': 'Netflix',
         'amount': 10000,
         'status': 'active',
-        'next': '2026-12-20',
+        'next': '2026-12-02',
       });
       final stats = store.stats(now);
       expect(projectedWithRecurring(store, stats), 10000);
+      await store.put('recurring', 'n', {
+        'name': 'Netflix',
+        'amount': 10000,
+        'status': 'active',
+        'next': '2026-12-20',
+      });
+      // A second, explicitly scheduled payment is an additional commitment.
+      expect(projectedWithRecurring(store, stats), 20000);
     },
   );
   test('backup preserves paise and statuses without OAuth tokens', () async {

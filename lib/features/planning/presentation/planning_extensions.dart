@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/services/finance_tools.dart';
+import '../../../core/notifications/roman_notifications.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/widgets/common.dart';
@@ -45,7 +46,12 @@ class SmartBudgetPage extends StatelessWidget {
           'Recommended daily limit',
           Money.formatPaise(budget.recommended),
         ),
-        Metric('Remaining monthly budget', Money.formatPaise(budget.remaining)),
+        Metric(
+          'Remaining active-cycle budget',
+          Money.formatPaise(budget.remaining),
+          subtitle:
+              '${dayKey(budget.cycle.start)} to ${dayKey(budget.cycle.end.subtract(const Duration(days: 1)))}',
+        ),
         Metric(
           'Reserved bills & recurring',
           Money.formatPaise(budget.reserved),
@@ -53,11 +59,11 @@ class SmartBudgetPage extends StatelessWidget {
         Text(
           '${budget.days} days including today · ${Money.formatPaise(budget.available)} available after bills',
         ),
-        if (budget.stats.remaining <= 0)
+        if (budget.remaining <= 0)
           const Card(
             child: ListTile(
               leading: Icon(Icons.warning_amber),
-              title: Text('Monthly budget exhausted'),
+              title: Text('Active-cycle budget exhausted'),
               subtitle: Text(
                 'Daily allowance is ₹0. Review your plan before spending.',
               ),
@@ -178,7 +184,13 @@ class _AffordabilityPageState extends State<AffordabilityPage> {
               title: Text(
                 '${purchase!['name']} · ${Money.formatPaise(impact.amount)}',
               ),
-              subtitle: Text(impact.message),
+              subtitle: Text(
+                RomanNotifications.compose(
+                  'purchase_${impact.level}',
+                  store.settings,
+                  values: {'amount': impact.amount},
+                ).body,
+              ),
             ),
           ),
           const Text(
@@ -587,6 +599,22 @@ class SplitExpensesPage extends StatelessWidget {
       RecordField('contact', 'Contact', choices: people),
       const RecordField('amount', 'Amount ₹', kind: 'money'),
       const RecordField(
+        'dueDate',
+        'Due date (optional)',
+        kind: 'date',
+        required: false,
+      ),
+      RecordField(
+        'accountId',
+        'Tracked account',
+        choices: {
+          '': 'Unassigned',
+          for (final a
+              in store.list('accounts').where((a) => a['deleted'] != true))
+            a['id'] as String: '${a['name']}',
+        },
+      ),
+      const RecordField(
         'kind',
         'Direction',
         choices: {'lent': 'I lent money', 'borrowed': 'I borrowed money'},
@@ -597,6 +625,8 @@ class SplitExpensesPage extends StatelessWidget {
         r['contact'] as String,
         r['amount'] as int,
         lent: r['kind'] == 'lent',
+        dueDate: DateTime.tryParse('${r['dueDate']}'),
+        accountId: r['accountId'] as String? ?? '',
       );
     }
   }
@@ -685,10 +715,12 @@ class SplitExpensesPage extends StatelessWidget {
                   Text(
                     'Personal expense ${Money.formatPaise(r['personal'] as int? ?? 0)} · cash paid ${Money.formatPaise(r['cashPaid'] as int? ?? 0)}',
                   ),
+                  if (r['dueDate'] != null) Text('Due date: ${r['dueDate']}'),
                   Wrap(
                     spacing: 8,
                     children: [
-                      if (r['entryId'] != null)
+                      if (r['entryId'] != null &&
+                          !['lent', 'borrowed'].contains(r['kind']))
                         TextButton(
                           onPressed: () =>
                               openPage(context, SplitEditorPage(existing: r)),
@@ -728,28 +760,51 @@ class SplitExpensesPage extends StatelessWidget {
                                   ? const Icon(Icons.check_circle_outline)
                                   : TextButton(
                                       child: const Text('Settle'),
-                                      onPressed: () =>
-                                          perform(context, () async {
-                                            final result = await editRecord(
-                                              context,
-                                              'Record settlement',
-                                              [
-                                                const RecordField(
-                                                  'amount',
-                                                  'Amount ₹',
-                                                  kind: 'money',
-                                                ),
-                                              ],
-                                              initial: {'amount': left.abs()},
+                                      onPressed: () => perform(
+                                        context,
+                                        () async {
+                                          final result = await editRecord(
+                                            context,
+                                            'Record settlement',
+                                            [
+                                              const RecordField(
+                                                'amount',
+                                                'Amount ₹',
+                                                kind: 'money',
+                                              ),
+                                              RecordField(
+                                                'accountId',
+                                                'Tracked account',
+                                                choices: {
+                                                  '': 'Unassigned',
+                                                  for (final a
+                                                      in store
+                                                          .list('accounts')
+                                                          .where(
+                                                            (a) =>
+                                                                a['deleted'] !=
+                                                                true,
+                                                          ))
+                                                    a['id'] as String:
+                                                        '${a['name']}',
+                                                },
+                                              ),
+                                            ],
+                                            initial: {'amount': left.abs()},
+                                          );
+                                          if (result != null) {
+                                            await actions.settle(
+                                              r,
+                                              c,
+                                              result['amount'] as int,
+                                              accountId:
+                                                  result['accountId']
+                                                      as String? ??
+                                                  '',
                                             );
-                                            if (result != null) {
-                                              await actions.settle(
-                                                r,
-                                                c,
-                                                result['amount'] as int,
-                                              );
-                                            }
-                                          }),
+                                          }
+                                        },
+                                      ),
                                     ),
                             ),
                             if (left > 0)
@@ -766,8 +821,14 @@ class SplitExpensesPage extends StatelessWidget {
                                       ),
                                     ],
                                     initial: {
-                                      'message':
-                                          'Hey ${people[c]}, ${Money.formatPaise(left)} for ${r['name']} innum pending da. Friendship vera, settlement vera!',
+                                      'message': RomanNotifications.compose(
+                                        'settlement',
+                                        store.settings,
+                                        values: {
+                                          'contactName': people[c],
+                                          'amount': left,
+                                        },
+                                      ).body,
                                     },
                                   );
                                   if (message != null) {

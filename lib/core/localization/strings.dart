@@ -188,13 +188,7 @@ const translations = <String, List<String>>{
   'Retry': ['மீண்டும் முயற்சி', 'Retry'],
 };
 String tr(BuildContext context, String value) {
-  final language = context
-      .dependOnInheritedWidgetOfExactType<LanguageScope>()
-      ?.language;
-  final row = translations[value];
-  return row == null || language == 'English' || language == null
-      ? value
-      : row[language == 'Tamil' ? 0 : 1];
+  return value;
 }
 
 class AppText extends StatelessWidget {

@@ -2,6 +2,8 @@ import 'finance_tools.dart';
 import 'sheets_web_app.dart';
 
 import 'dart:convert';
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -23,6 +25,7 @@ class GoogleService {
   static const secure = FlutterSecureStorage();
   static bool initialized = false;
   bool busy = false;
+  bool syncAgain = false;
   String? cachedToken;
   DateTime? tokenExpiry;
   bool get webAppConnected => store.settings['sheetsWebAppEnabled'] == true;
@@ -346,17 +349,21 @@ class GoogleService {
     Map<String, List<List<Object?>>> ranges, {
     bool background = false,
   }) async {
-    await request(
-      'POST',
-      'https://sheets.googleapis.com/v4/spreadsheets/$id/values:batchUpdate',
-      body: {
-        'valueInputOption': 'RAW',
-        'data': [
-          for (final r in ranges.entries) {'range': r.key, 'values': r.value},
-        ],
-      },
-      background: background,
-    );
+    final items = ranges.entries.toList();
+    for (var offset = 0; offset < items.length; offset += 200) {
+      await request(
+        'POST',
+        'https://sheets.googleapis.com/v4/spreadsheets/$id/values:batchUpdate',
+        body: {
+          'valueInputOption': 'RAW',
+          'data': [
+            for (final r in items.skip(offset).take(200))
+              {'range': r.key, 'values': r.value},
+          ],
+        },
+        background: background,
+      );
+    }
   }
 
   List<Object?> row(Entry e) => [
@@ -374,7 +381,11 @@ class GoogleService {
     maskAccount(e.account),
     e.reference,
     e.source,
-    e.essential ? 'Essential' : 'Non-essential',
+    e.nature == 'unclassified'
+        ? 'Unclassified'
+        : e.essential
+        ? 'Essential'
+        : 'Non-essential',
     e.tags,
     e.deleted ? 'deleted' : e.status,
     e.created.toIso8601String(),
@@ -415,8 +426,22 @@ class GoogleService {
 
   String hash(Entry e) =>
       sha256.convert(utf8.encode(jsonEncode(row(e)))).toString();
-  Future<void> sync({bool background = false, bool restore = false}) async {
-    if (busy || store.demo) return;
+  Future<void> sync({
+    bool background = false,
+    bool restore = false,
+    bool automatic = false,
+  }) async {
+    if (store.demo) return;
+    if (busy) {
+      syncAgain = true;
+      return;
+    }
+    final retry = DateTime.tryParse('${store.settings['syncRetryAt']}');
+    if ((automatic || background) &&
+        retry != null &&
+        retry.isAfter(DateTime.now().toUtc())) {
+      return;
+    }
     final id = store.settings['spreadsheetId'] as String?;
     if (id == null || id.isEmpty) {
       throw StateError('Create or select a spreadsheet first');
@@ -466,8 +491,15 @@ class GoogleService {
           continue;
         }
         if (r != null && !pending.contains(e.id)) {
-          await store.save(r.$2..receipt = e.receipt, fromCloud: true);
-          await store.put('syncBase', e.id, {'hash': hash(r.$2)}, queue: false);
+          final remoteHash = hash(r.$2);
+          if (remoteHash != hash(e)) {
+            await store.save(r.$2..receipt = e.receipt, fromCloud: true);
+          }
+          if (base != remoteHash) {
+            await store.put('syncBase', e.id, {
+              'hash': remoteHash,
+            }, queue: false);
+          }
           continue;
         }
         if (r != null && base == null && hash(r.$2) != hash(e)) {
@@ -481,8 +513,9 @@ class GoogleService {
         ranges['Transactions!A$number:T$number'] = [row(e)];
         uploaded.add(e.copy());
       }
+      final localIds = store.entries.map((e) => e.id).toSet();
       for (final r in remote.values) {
-        if (!store.entries.any((e) => e.id == r.$2.id)) {
+        if (!localIds.contains(r.$2.id)) {
           await store.save(r.$2, fromCloud: true);
           await store.put('syncBase', r.$2.id, {
             'hash': hash(r.$2),
@@ -491,6 +524,19 @@ class GoogleService {
       }
       await restoreSupportingTabs(id, background: background);
       await syncFeatureTabs(id, background: background);
+      await store.migrateLegacyCashMovements();
+      if (restore) {
+        final preferences = store.documents['preferences']?['main'];
+        if (preferences != null &&
+            preferences['deleted'] != true &&
+            preferences['values'] is Map) {
+          final values = preferences['values'] as Map;
+          await store.updateSettings({
+            for (final k in backedUpPreferenceKeys)
+              if (values.containsKey(k)) k: values[k],
+          });
+        }
+      }
       final stats = store.stats();
       ranges['Categories!A2:F${store.list('categories').length + 1}'] = [
         for (final c in store.list('categories'))
@@ -563,9 +609,10 @@ class GoogleService {
       if (ranges.isNotEmpty) {
         await batchValues(id, ranges, background: background);
       }
+      final currentById = {for (final e in store.entries) e.id: e};
       for (final e in uploaded) {
         await store.put('syncBase', e.id, {'hash': hash(e)}, queue: false);
-        final current = store.entries.where((r) => r.id == e.id).firstOrNull;
+        final current = currentById[e.id];
         if (current != null && hash(current) == hash(e)) {
           await store.remove('queue', 'entries:${e.id}');
         }
@@ -589,9 +636,21 @@ class GoogleService {
       await store.updateSettings({
         'lastSync': DateTime.now().toUtc().toIso8601String(),
         'syncError': '',
+        'syncRetryAt': null,
+        'syncFailures': 0,
       });
     } catch (error) {
+      final failures = (store.settings['syncFailures'] as int? ?? 0) + 1;
       await store.updateSettings({
+        'syncFailures': failures,
+        'syncRetryAt': DateTime.now()
+            .toUtc()
+            .add(
+              Duration(
+                seconds: math.min(900, 15 * (1 << math.min(failures, 6))),
+              ),
+            )
+            .toIso8601String(),
         'syncError': error is StateError
             ? error.message
             : 'Synchronization failed. Check network and retry.',
@@ -606,6 +665,15 @@ class GoogleService {
       rethrow;
     } finally {
       busy = false;
+      if (syncAgain) {
+        syncAgain = false;
+        unawaited(
+          sync(
+            background: background,
+            automatic: true,
+          ).catchError((Object _) {}),
+        );
+      }
     }
   }
 
@@ -721,13 +789,21 @@ class GoogleService {
       var next = rows.length + 2;
       for (final doc in store.list(pair.key)) {
         final rid = doc['id'] as String;
+        final key = '${pair.key}:$rid';
+        if (positions.containsKey(rid) &&
+            store.documents['docBase']?[key]?['hash'] == docHash(doc) &&
+            store.documents['queue']?.containsKey(key) != true) {
+          continue;
+        }
         final row = positions[rid] ?? next++;
         final public = {...doc}..remove('imageId');
         ranges["'${pair.value}'!A$row:F$row"] = [
           [
             rid,
             doc['name'] ?? doc['date'] ?? rid,
-            moneyInput(doc['amount'] as int? ?? 0),
+            moneyInput(
+              doc['amount'] as int? ?? doc['openingBalance'] as int? ?? 0,
+            ),
             doc['deleted'] == true ? 'deleted' : doc['status'] ?? '',
             doc['updated'] ?? '',
             jsonEncode(public),

@@ -1,16 +1,176 @@
 {
-  "Transactions": ["Transaction ID", "Date", "Time", "Amount", "Currency", "Transaction Type", "Category", "Subcategory", "Merchant", "Description", "Payment Method", "Account", "Transaction Reference", "Source", "Essential / Non-essential", "Tags", "Status", "Created At", "Updated At", "Metadata JSON"],
-  "Categories": ["Category ID", "Name", "Icon", "Color", "Category Budget", "Metadata JSON"],
-  "Budgets": ["Daily Limit", "Monthly Limit", "Category Limits", "Notification Thresholds", "Month Overrides", "Metadata JSON"],
-  "Monthly Summary": ["Month", "Income", "Expenses", "Budget", "Remaining", "Savings"],
-  "Savings Goals": ["Goal ID", "Goal Name", "Target Amount", "Current Amount", "Target Date", "Metadata JSON"],
-  "Recurring Expenses": ["Recurring ID", "Subscription Name", "Amount", "Frequency", "Upcoming Payment Date", "Metadata JSON"],
-  "Split Expenses": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "Settlements": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "Contacts": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "Wishlist": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "Avoided Spending": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "Daily Budget History": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "No Spend Days": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"],
-  "Recurring Payments": ["Record ID", "Name / Date", "Amount", "Status", "Updated At", "Metadata JSON"]
+  "Transactions": [
+    "Transaction ID",
+    "Date",
+    "Time",
+    "Amount",
+    "Currency",
+    "Transaction Type",
+    "Category",
+    "Subcategory",
+    "Merchant",
+    "Description",
+    "Payment Method",
+    "Account",
+    "Transaction Reference",
+    "Source",
+    "Essential / Non-essential",
+    "Tags",
+    "Status",
+    "Created At",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Categories": [
+    "Category ID",
+    "Name",
+    "Icon",
+    "Color",
+    "Category Budget",
+    "Metadata JSON"
+  ],
+  "Budgets": [
+    "Daily Limit",
+    "Monthly Limit",
+    "Category Limits",
+    "Notification Thresholds",
+    "Month Overrides",
+    "Metadata JSON"
+  ],
+  "Monthly Summary": [
+    "Month",
+    "Income",
+    "Expenses",
+    "Budget",
+    "Remaining",
+    "Savings"
+  ],
+  "Savings Goals": [
+    "Goal ID",
+    "Goal Name",
+    "Target Amount",
+    "Current Amount",
+    "Target Date",
+    "Metadata JSON"
+  ],
+  "Recurring Expenses": [
+    "Recurring ID",
+    "Subscription Name",
+    "Amount",
+    "Frequency",
+    "Upcoming Payment Date",
+    "Metadata JSON"
+  ],
+  "Split Expenses": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Settlements": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Contacts": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Wishlist": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Avoided Spending": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Daily Budget History": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "No Spend Days": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Recurring Payments": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Accounts": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Savings Contributions": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Merchant Rules": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Expense Templates": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "Refund Plans": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ],
+  "User Preferences": [
+    "Record ID",
+    "Name / Date",
+    "Amount",
+    "Status",
+    "Updated At",
+    "Metadata JSON"
+  ]
 }

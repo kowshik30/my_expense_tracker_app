@@ -14,6 +14,8 @@ import '../../../core/services/background.dart';
 import '../../../core/services/sms_service.dart';
 import '../../../shared/widgets/common.dart';
 import '../../planning/presentation/planning.dart';
+import '../../planning/presentation/financial_pages.dart';
+import 'notification_preferences.dart';
 import '../../reports/presentation/reports.dart';
 import '../../transactions/presentation/transactions.dart';
 import '../../dashboard/presentation/analytics_page.dart';
@@ -23,6 +25,7 @@ class SettingsPage extends StatelessWidget {
   final bool notificationsOnly;
   @override
   Widget build(BuildContext context) {
+    if (notificationsOnly) return const NotificationPreferencesPage();
     final scope = LedgerScope.of(context);
     final store = scope.store;
     final s = store.settings;
@@ -149,11 +152,27 @@ class SettingsPage extends StatelessWidget {
             'Show financial details on Android home widget',
           ),
           choice('theme', 'Appearance', ['System', 'Light', 'Dark'], 'System'),
-          choice('language', 'Language', [
-            'English',
-            'Tamil',
-            'Tanglish',
-          ], 'English'),
+          const ListTile(
+            title: Text('Application language'),
+            subtitle: Text(
+              'English. Choose notification language independently in Notifications.',
+            ),
+          ),
+          ListTile(
+            title: const Text('Accounts and wallets'),
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            onTap: () => openPage(context, const AccountsPage()),
+          ),
+          ListTile(
+            title: const Text('Quick expense templates'),
+            leading: const Icon(Icons.bolt_outlined),
+            onTap: () => openPage(context, const ExpenseTemplatesPage()),
+          ),
+          ListTile(
+            title: const Text('Merchant category rules'),
+            leading: const Icon(Icons.rule),
+            onTap: () => openPage(context, const MerchantRulesPage()),
+          ),
           ListTile(
             leading: const Icon(Icons.cloud_sync_outlined),
             title: const AppText('Google account & Sheets sync'),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../shared/models/models.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../core/services/finance_tools.dart';
 import '../../transactions/presentation/transactions.dart';
 import '../../planning/presentation/planning.dart';
 import '../../reports/presentation/reports.dart';
@@ -61,9 +62,15 @@ class _AdvancedAnalyticsPageState extends State<AdvancedAnalyticsPage> {
           '${stats.today.where((e) => e.type == 'expense').length}',
       'Pending approvals':
           '${pending.length} · ${Money.formatPaise(pending.fold(0, (s, e) => s + e.amount))}',
-      'Month-end estimate': Money.formatPaise(
-        projectedWithRecurring(store, stats),
-      ),
+      'Month-end estimate':
+          stats.month
+                  .where((e) => e.consumption)
+                  .map((e) => dayKey(e.date))
+                  .toSet()
+                  .length >=
+              7
+          ? Money.formatPaise(projectedWithRecurring(store, stats))
+          : 'At least seven recorded dates needed',
       'Unused budget': Money.formatPaise(stats.remaining.clamp(0, 1 << 53)),
       'Previous month': Money.formatPaise(previousSpent),
       'Monthly income': Money.formatPaise(stats.income),
@@ -139,8 +146,14 @@ class _AdvancedAnalyticsPageState extends State<AdvancedAnalyticsPage> {
         const AppText(
           'Unused spending budget is not an actual savings contribution. Projections are estimates.',
         ),
-        if (projectedWithRecurring(store, stats) >
-            store.budgets.monthLimit(now))
+        if (stats.month
+                    .where((e) => e.consumption)
+                    .map((e) => dayKey(e.date))
+                    .toSet()
+                    .length >=
+                7 &&
+            projectedWithRecurring(store, stats) >
+                store.budgets.monthLimit(now))
           const Card(
             child: ListTile(
               leading: Icon(Icons.warning_amber, color: Colors.orange),
@@ -463,15 +476,21 @@ int projectedWithRecurring(dynamic store, LedgerStats stats) {
   final now = stats.now;
   var known = 0;
   for (final r in store.list('recurring') as List<Map<String, dynamic>>) {
-    if (r['status'] != 'active') continue;
-    final next = DateTime.tryParse(r['next'] as String? ?? '');
-    if (next == null || !sameMonth(next, now) || !next.isAfter(now)) continue;
-    if (!stats.month.any(
-      (e) =>
-          e.recurring &&
-          e.merchant.toLowerCase() == '${r['name']}'.toLowerCase(),
+    if (r['status'] != 'active' ||
+        r['deleted'] == true ||
+        r['kind'] == 'credit-card') {
+      continue;
+    }
+    for (final due in occurrences(
+      r,
+      DateTime(now.year, now.month, now.day),
+      DateTime(now.year, now.month + 1),
     )) {
-      known += r['amount'] as int;
+      if (!stats.month.any(
+        (e) => SmartBudget(store, at: now).paymentMatches(r, e, due),
+      )) {
+        known += r['amount'] as int;
+      }
     }
   }
   final variable = stats.month

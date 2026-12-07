@@ -38,7 +38,76 @@ const defaultCategories = <String, String>{
   'bonus': 'Bonus',
   'interest': 'Interest',
   'income': 'Other income',
+  'business': 'Business income',
+  'rental': 'Rental income',
 };
+
+const transactionTypes = <String, String>{
+  'expense': 'Expense',
+  'income': 'Income',
+  'refund': 'Refund',
+  'cashback': 'Cashback',
+  'transfer': 'Internal transfer',
+  'investment': 'Investment contribution',
+  'redemption': 'Investment redemption',
+  'loan_disbursement': 'Loan disbursement',
+  'loan_repayment': 'Loan repayment',
+  'borrowed': 'Borrowed money',
+  'lent': 'Lent money',
+  'settlement': 'Settlement',
+  'adjustment': 'Balance adjustment',
+};
+
+const backedUpPreferenceKeys = {
+  'notificationLanguage',
+  'notificationPersonality',
+  'notificationMix',
+  'notificationEmojis',
+  'silentMode',
+  'quietHoursEnabled',
+  'quietStart',
+  'quietEnd',
+  'urgentDuringQuietHours',
+  'repeatedOverspending',
+  'groupBudgetAlerts',
+  'notificationCooldownMinutes',
+  'notificationEventToggles',
+  'quickApprovalCategories',
+  'hideSensitive',
+  'dailyBudgetAlerts',
+  'monthlyBudgetAlerts',
+  'subscriptionReminders',
+  'emiReminders',
+  'cooldownReminders',
+  'settlementReminders',
+  'smartBudgetRecommendations',
+  'dailySummary',
+  'weeklySummary',
+  'monthlySummary',
+};
+
+class BudgetCycle {
+  BudgetCycle(DateTime at, [int preferredDay = 1]) {
+    DateTime boundary(int year, int month) {
+      final first = DateTime(year, month);
+      return DateTime(
+        first.year,
+        first.month,
+        preferredDay.clamp(1, daysInMonth(first)),
+      );
+    }
+
+    start = boundary(at.year, at.month);
+    if (at.isBefore(start)) start = boundary(at.year, at.month - 1);
+    end = boundary(start.year, start.month + 1);
+  }
+  late final DateTime end;
+  late DateTime start;
+  String get key => '${dayKey(start)}:${dayKey(end)}';
+  bool contains(DateTime date) => !date.isBefore(start) && date.isBefore(end);
+  int remainingDays(DateTime at) =>
+      end.difference(DateTime(at.year, at.month, at.day)).inDays.clamp(1, 366);
+}
 
 DateTime indiaWallTime(DateTime instant) {
   final d = instant.toUtc().add(const Duration(hours: 5, minutes: 30));
@@ -81,9 +150,10 @@ int parseMoney(String text) {
 }
 
 String moneyInput(int amount) =>
-    '${amount ~/ 100}.${(amount.abs() % 100).toString().padLeft(2, '0')}';
+    '${amount < 0 ? '-' : ''}${amount.abs() ~/ 100}.${(amount.abs() % 100).toString().padLeft(2, '0')}';
 String maskAccount(String account) {
   final clean = account.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+  if (account.startsWith('••••') && clean.length <= 4) return '••••$clean';
   return clean.length <= 4 ? clean : '••••${clean.substring(clean.length - 4)}';
 }
 
@@ -117,12 +187,21 @@ class Entry {
     DateTime? updated,
     DateTime? created,
     this.possibleDuplicate = '',
+    this.accountId = '',
+    this.toAccountId = '',
+    this.classification,
+    this.cashDirection,
     this.sources = const [],
   }) : id = id ?? const Uuid().v4(),
        date = date ?? indiaNow(),
        updated = updated ?? DateTime.now().toUtc(),
        created = created ?? DateTime.now().toUtc();
   final String id;
+  String accountId, toAccountId;
+  String? classification;
+  String? cashDirection;
+  String get nature =>
+      classification ?? (essential ? 'essential' : 'unclassified');
   int amount;
   int? taxAmount;
   String type,
@@ -159,6 +238,10 @@ class Entry {
     'reference': reference,
     'tags': tags,
     'receipt': receipt,
+    if (accountId.isNotEmpty) 'accountId': accountId,
+    if (toAccountId.isNotEmpty) 'toAccountId': toAccountId,
+    if (classification != null) 'classification': classification,
+    if (cashDirection != null) 'cashDirection': cashDirection,
     if (taxAmount != null) 'taxAmount': taxAmount,
     'essential': essential,
     'recurring': recurring,
@@ -190,6 +273,10 @@ class Entry {
     reference: j['reference'] as String? ?? '',
     tags: j['tags'] as String? ?? '',
     receipt: j['receipt'] as String? ?? '',
+    accountId: j['accountId'] as String? ?? '',
+    toAccountId: j['toAccountId'] as String? ?? '',
+    classification: j['classification'] as String?,
+    cashDirection: j['cashDirection'] as String?,
     taxAmount: (j['taxAmount'] as num?)?.toInt(),
     essential: j['essential'] as bool? ?? false,
     recurring: j['recurring'] as bool? ?? false,
@@ -212,6 +299,10 @@ class Entry {
 }
 
 class BudgetSettings {
+  int cycleStartDay = 1;
+  bool includeInvestments = false;
+  Map<String, int> weeklyCategories = {};
+  BudgetCycle cycle(DateTime at) => BudgetCycle(at, cycleStartDay);
   int daily = 100000, monthly = 2000000, weekday = 100000, weekend = 100000;
   List<int> thresholds = [50, 75, 90, 100, 101];
   Map<String, int> months = {}, categories = {};
@@ -225,9 +316,17 @@ class BudgetSettings {
     'thresholds': thresholds,
     'months': months,
     'categories': categories,
+    if (cycleStartDay != 1) 'cycleStartDay': cycleStartDay,
+    if (includeInvestments) 'includeInvestments': true,
+    if (weeklyCategories.isNotEmpty) 'weeklyCategories': weeklyCategories,
   };
   factory BudgetSettings.fromJson(Map<String, dynamic> j) {
     return BudgetSettings()
+      ..cycleStartDay = (j['cycleStartDay'] as int? ?? 1).clamp(1, 31)
+      ..includeInvestments = j['includeInvestments'] == true
+      ..weeklyCategories = Map<String, int>.from(
+        j['weeklyCategories'] as Map? ?? {},
+      )
       ..daily = j['daily'] as int? ?? 100000
       ..monthly = j['monthly'] as int? ?? 2000000
       ..weekday = j['weekday'] as int? ?? j['daily'] as int? ?? 100000
@@ -242,8 +341,7 @@ class BudgetSettings {
 }
 
 class LedgerStats {
-  LedgerStats(List<Entry> entries, this.budgets, this.now)
-    : entries = entries.where((e) => !e.deleted).toList();
+  LedgerStats(this.entries, this.budgets, this.now);
   final List<Entry> entries;
   final BudgetSettings budgets;
   final DateTime now;
@@ -284,10 +382,13 @@ class LedgerStats {
   double get savingsRate =>
       income == 0 ? 0 : (income - monthlySpent) / income * 100;
   int get discipline {
-    final elapsed = List.generate(
-      now.day,
-      (i) => DateTime(now.year, now.month, i + 1),
-    );
+    final elapsed =
+        List.generate(now.day, (i) => DateTime(now.year, now.month, i + 1))
+            .where(
+              (d) => entries.any((e) => e.consumption && sameDay(e.date, d)),
+            )
+            .toList();
+    if (elapsed.isEmpty) return 0;
     final within = elapsed
         .where(
           (d) =>
@@ -302,7 +403,7 @@ class LedgerStats {
     var count = 0;
     for (var i = 1; i <= 366; i++) {
       final d = DateTime(now.year, now.month, now.day - i);
-      if (!entries.any((e) => e.confirmed && !e.date.isAfter(d))) break;
+      if (!entries.any((e) => e.consumption && sameDay(e.date, d))) break;
       if (spent(entries.where((e) => sameDay(e.date, d))) >
           budgets.dayLimit(d)) {
         break;

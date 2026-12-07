@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../shared/models/models.dart';
 import '../../shared/repositories/ledger_store.dart';
+import 'financial_foundation.dart';
 
 const featureSheets = <String, String>{
   'splits': 'Split Expenses',
@@ -14,6 +15,12 @@ const featureSheets = <String, String>{
   'dailyBudgets': 'Daily Budget History',
   'noSpend': 'No Spend Days',
   'recurringPayments': 'Recurring Payments',
+  'accounts': 'Accounts',
+  'savingsContributions': 'Savings Contributions',
+  'merchantRules': 'Merchant Rules',
+  'expenseTemplates': 'Expense Templates',
+  'refundPlans': 'Refund Plans',
+  'preferences': 'User Preferences',
 };
 
 DateTime recurrenceDate(
@@ -81,11 +88,22 @@ class SmartBudget {
   final LedgerStore store;
   final DateTime now;
   LedgerStats get stats => store.stats(now);
-  int get days => daysInMonth(now) - now.day + 1;
-  int get remaining => math.max(0, stats.remaining);
+  BudgetCycle get cycle => store.budgets.cycle(now);
+  int get days => cycle.remainingDays(now);
+  int get remaining => math.max(
+    0,
+    store.budgets.monthLimit(cycle.start) -
+        FinancialLedger(store).cycleSpent(now),
+  );
   bool paymentMatches(Map<String, dynamic> r, Entry e, DateTime due) {
     if (!e.confirmed ||
-        e.type == 'income' ||
+        ![
+          'expense',
+          'loan_repayment',
+          'investment',
+          'transfer',
+        ].contains(e.type) ||
+        (e.type == 'transfer' && r['kind'] != 'credit-card') ||
         e.date.difference(due).inDays.abs() > 3) {
       return false;
     }
@@ -111,11 +129,7 @@ class SmartBudget {
       final start = DateTime(now.year, now.month, now.day);
       final next = DateTime.tryParse('${r['next']}');
       final from = next != null && next.isBefore(start) ? next : start;
-      for (final due in occurrences(
-        r,
-        from,
-        DateTime(now.year, now.month + 1),
-      )) {
+      for (final due in occurrences(r, from, cycle.end)) {
         final matching = store.entries
             .where((e) => paymentMatches(r, e, due))
             .firstOrNull;
@@ -132,7 +146,7 @@ class SmartBudget {
           e.confirmed &&
           e.type == 'expense' &&
           e.essential &&
-          sameMonth(e.date, now) &&
+          cycle.contains(e.date) &&
           e.date.isAfter(now) &&
           !used.contains(e.id),
     )) {
@@ -144,6 +158,7 @@ class SmartBudget {
   int get available => math.max(0, remaining - reserved);
   int get recommended => available ~/ days;
   int get configured => store.budgets.dayLimit(now);
+  int get spentToday => FinancialLedger(store).daySpent(now);
   int get effective =>
       store.settings['adaptiveBudget'] == true ? recommended : configured;
 }
@@ -154,7 +169,7 @@ class PurchaseImpact {
       reserved = budget.reserved,
       days = budget.days,
       beforeDaily = budget.recommended,
-      dailyRemaining = math.max(0, budget.effective - budget.stats.todaySpent);
+      dailyRemaining = math.max(0, budget.effective - budget.spentToday);
   final int amount, remaining, reserved, days, beforeDaily, dailyRemaining;
   int get after => remaining - amount;
   int get afterDaily => math.max(0, after - reserved) ~/ days;
@@ -178,8 +193,18 @@ class CalendarSummary {
     : now = at ?? indiaNow();
   final LedgerStore store;
   final DateTime month, now;
-  List<Entry> on(DateTime date) =>
-      store.entries.where((e) => e.confirmed && sameDay(e.date, date)).toList();
+  late final Map<String, List<Entry>> _byDate = _index();
+  Map<String, List<Entry>> _index() {
+    final result = <String, List<Entry>>{};
+    for (final e in store.entries.where(
+      (e) => e.confirmed && sameMonth(e.date, month),
+    )) {
+      (result[dayKey(e.date)] ??= []).add(e);
+    }
+    return result;
+  }
+
+  List<Entry> on(DateTime date) => _byDate[dayKey(date)] ?? const [];
   int spent(DateTime date) => on(date).fold(0, (s, e) => s + e.spending);
   int limit(DateTime date) =>
       store.documents['dailyBudgets']?[dayKey(date)]?['limit'] as int? ??
@@ -195,6 +220,24 @@ class CalendarSummary {
       dates.where((d) => on(d).any((e) => e.consumption)).length;
   int get unrecorded => elapsed - recorded;
   int get overspending => dates.where((d) => spent(d) > limit(d)).length;
+  int get underBudget => dates
+      .where((d) => on(d).any((e) => e.consumption) && spent(d) <= limit(d))
+      .length;
+  int get average =>
+      elapsed == 0 ? 0 : dates.fold(0, (s, d) => s + spent(d)) ~/ elapsed;
+  int get noSpendStreak {
+    var best = 0, current = 0;
+    for (final d in dates) {
+      current =
+          store.documents['noSpend']?[dayKey(d)]?['deleted'] == false &&
+              !on(d).any((e) => e.consumption)
+          ? current + 1
+          : 0;
+      best = math.max(best, current);
+    }
+    return best;
+  }
+
   DateTime? get highest => recorded == 0
       ? null
       : (dates.where((d) => on(d).any((e) => e.consumption)).toList()
@@ -238,8 +281,21 @@ List<int> splitAmounts(int total, List<int> weights) {
 class FinanceActions {
   FinanceActions(this.store);
   final LedgerStore store;
-  Future<void> delete(String kind, Map<String, dynamic> record) =>
-      store.put(kind, record['id'] as String, {...record, 'deleted': true});
+  Future<void> delete(String kind, Map<String, dynamic> record) async {
+    await store.db.transaction(() async {
+      if (kind == 'settlements') {
+        final entry = store.entries
+            .where((e) => e.id == record['entryId'])
+            .firstOrNull;
+        if (entry != null) await store.deleteEntry(entry);
+      }
+      await store.put(kind, record['id'] as String, {
+        ...record,
+        'deleted': true,
+      });
+    });
+  }
+
   int settled(String splitId, String contact) => store
       .list('settlements')
       .where(
@@ -272,8 +328,9 @@ class FinanceActions {
   Future<void> settle(
     Map<String, dynamic> split,
     String contact,
-    int amount,
-  ) async {
+    int amount, {
+    String accountId = '',
+  }) async {
     await store.db.transaction(() async {
       await store.reload();
       final current = store.documents['splits']?[split['id']];
@@ -285,9 +342,20 @@ class FinanceActions {
           'Settlement exceeds the outstanding balance',
         );
       }
+      final entry = Entry(
+        amount: amount,
+        type: 'settlement',
+        accountId: accountId,
+        cashDirection: outstanding(current, contact) > 0 ? 'in' : 'out',
+        merchant:
+            '${store.documents['contacts']?[contact]?['name'] ?? 'Contact'}',
+        linkedId: split['id'] as String,
+      );
+      await store.save(entry);
       await store.put('settlements', const Uuid().v4(), {
         'splitId': split['id'],
         'contact': contact,
+        'entryId': entry.id,
         'amount': amount,
         'direction': outstanding(current, contact) > 0 ? 'received' : 'paid',
         'date': indiaNow().toIso8601String(),
@@ -415,18 +483,38 @@ class FinanceActions {
     });
   }
 
-  Future<void> loan(String contact, int amount, {required bool lent}) async {
+  Future<void> loan(
+    String contact,
+    int amount, {
+    required bool lent,
+    DateTime? dueDate,
+    String accountId = '',
+  }) async {
     if (contact.isEmpty || amount <= 0) {
       throw const FormatException('Choose a contact and positive amount');
     }
-    await store.put('splits', const Uuid().v4(), {
-      'name': lent ? 'Money lent' : 'Money borrowed',
-      'amount': amount,
-      'personal': 0,
-      'cashPaid': lent ? amount : 0,
-      'balances': {contact: lent ? amount : -amount},
-      'date': indiaNow().toIso8601String(),
-      'kind': lent ? 'lent' : 'borrowed',
+    final id = const Uuid().v4();
+    final entry = Entry(
+      amount: amount,
+      type: lent ? 'lent' : 'borrowed',
+      accountId: accountId,
+      linkedId: id,
+      merchant:
+          '${store.documents['contacts']?[contact]?['name'] ?? 'Contact'}',
+    );
+    await store.db.transaction(() async {
+      await store.save(entry);
+      await store.put('splits', id, {
+        'name': lent ? 'Money lent' : 'Money borrowed',
+        'amount': amount,
+        'personal': 0,
+        'cashPaid': lent ? amount : 0,
+        'balances': {contact: lent ? amount : -amount},
+        'date': indiaNow().toIso8601String(),
+        'kind': lent ? 'lent' : 'borrowed',
+        'entryId': entry.id,
+        if (dueDate != null) 'dueDate': dayKey(dueDate),
+      });
     });
   }
 
@@ -453,8 +541,25 @@ class FinanceActions {
     bool within(DateTime date) => !date.isBefore(start) && date.isBefore(end);
     var net = 0;
     for (final e in store.entries.where((e) => e.confirmed && within(e.date))) {
-      if (e.type == 'income' || e.type == 'refund') net += e.amount;
-      if (e.type == 'expense' || e.type == 'investment') net -= e.amount;
+      if ([
+        'income',
+        'refund',
+        'cashback',
+        'redemption',
+        'loan_disbursement',
+        'borrowed',
+      ].contains(e.type)) {
+        net += e.amount;
+      }
+      if ([
+        'expense',
+        'investment',
+        'loan_repayment',
+        'lent',
+      ].contains(e.type)) {
+        net -= e.amount;
+      }
+      if (e.type == 'settlement') net += cashSign(e) * e.amount;
     }
     for (final s
         in store
@@ -464,6 +569,9 @@ class FinanceActions {
                   r['deleted'] != true &&
                   within(DateTime.parse(r['date'] as String)),
             )) {
+      if (['lent', 'borrowed'].contains(s['kind']) && s['entryId'] != null) {
+        continue;
+      }
       net += s['kind'] == 'borrowed'
           ? s['amount'] as int
           : (s['personal'] as int? ?? 0) - (s['cashPaid'] as int? ?? 0);
@@ -476,7 +584,9 @@ class FinanceActions {
                   r['deleted'] != true &&
                   within(DateTime.parse(r['date'] as String)),
             )) {
-      net += (s['direction'] == 'received' ? 1 : -1) * (s['amount'] as int);
+      if (s['entryId'] == null) {
+        net += (s['direction'] == 'received' ? 1 : -1) * (s['amount'] as int);
+      }
     }
     return net;
   }
@@ -510,7 +620,14 @@ class FinanceActions {
         .any((p) => p['entryId'] == payment.id)) {
       throw StateError('This payment is already matched to a recurring bill');
     }
-    if (!payment.confirmed || payment.amount != r['amount']) {
+    if (!payment.confirmed ||
+        ![
+          'expense',
+          'loan_repayment',
+          'investment',
+          'transfer',
+        ].contains(payment.type) ||
+        payment.amount != r['amount']) {
       throw StateError('Confirm the matching payment first');
     }
     await store.db.transaction(() async {
@@ -519,6 +636,8 @@ class FinanceActions {
         'entryId': payment.id,
         'date': dayKey(next),
       });
+      final matched = payment.copy()..recurring = true;
+      await store.save(matched, fromCloud: true);
       final paid = (r['paidInstallments'] as int? ?? 0) + 1;
       final count = r['installments'] as int?;
       final due = recurrenceDate(r, next);

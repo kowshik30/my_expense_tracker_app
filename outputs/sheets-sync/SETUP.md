@@ -2,11 +2,15 @@
 
 Use the supplied APK, `My-Expense-Tracker-Template.xlsx`, and `Code.gs` together. No Google Cloud project or OAuth client ID is required for this Sheets connector. Your spreadsheet stays in your own Google account.
 
-## 1. Import your template
+## Updating an existing connected spreadsheet
+
+Keep your current spreadsheet and existing records. Replace its Apps Script Code.gs with the new supplied file, run setupTemplate once to add the six new supporting tabs, then choose Deploy → Manage deployments → Edit → New version → Deploy. Existing sheet rows and the private key are preserved. Keep the same /exec URL and key in the app. Do not import a blank workbook over your existing data. Synchronize now, then verify the existing transaction count and one new account/template record.
+
+## 1. Import your template (new users only)
 
 Upload `My-Expense-Tracker-Template.xlsx` to Google Drive. Open it with Google Sheets and choose **File → Save as Google Sheets**. Work with the new Google Sheets copy, not the original Excel file. Keep sharing set to **Restricted**.
 
-The workbook contains the app's fourteen data tabs and a Start Here guide. It starts with no sample expenses. The app fills the data tabs during synchronization.
+The workbook contains the app's twenty data tabs and a Start Here guide. It starts with no sample expenses. The app fills the data tabs during synchronization.
 
 ## 2. Add and authorize the connector
 
@@ -49,7 +53,7 @@ Keep sheet names, headers, IDs and Metadata JSON intact. Use the app for financi
 
 ## What synchronizes
 
-Transactions, categories, budgets, monthly summaries, savings goals, recurring expenses, splits, settlements, contacts, wishlist, avoided spending, historical daily budgets, no-spend days and recurring-payment matches use the existing app sync format. Private receipt/product images, raw SMS messages and email bodies are not sent. Pending and rejected detections remain local.
+Transactions, categories, budgets, monthly summaries, savings goals, recurring expenses, splits, settlements, contacts, wishlist, avoided spending, historical daily budgets, no-spend days, recurring-payment matches, tracked accounts, savings contributions, merchant rules, expense templates, refund plans and optional notification preferences use the existing app sync format. Private receipt/product images, raw SMS messages and email bodies are not sent. Pending and rejected detections remain local.
 
 ## Website later
 
@@ -59,8 +63,8 @@ Gmail importing is separate and still needs Google OAuth configuration. SMS dete
 
 ## Troubleshooting
 
-- **Connection works but Synchronize now fails:** connector revision `2026-12-06.4` fixes URL-encoded ranges sent by the app, such as `A2%3AF`. Replace Code.gs with the latest supplied file, save, and deploy a New version using the existing deployment. No APK reinstall or key rotation is required.
-- **App says connector could not finish:** save the latest Code.gs, select `diagnoseSetup` in Apps Script and click Run. Inspect the Execution log. It reports configuration booleans and each known tab's header status without printing keys, spreadsheet IDs or financial rows. If `ready` is false, use the failed check to identify the problem. If `ready` is true, publish the saved code using Deploy → Manage deployments → Edit → New version → Deploy, then reconnect using that deployment's `/exec` URL. Merely saving code does not update a deployed web app. Opening the latest URL in a browser should show `connectorVersion: "2026-12-06.4"`. Never paste your private sync key into chat.
+- **Connection works but Synchronize now fails:** connector revision `2026-12-07.1` fixes URL-encoded ranges sent by the app, such as `A2%3AF`. Replace Code.gs with the latest supplied file, save, and deploy a New version using the existing deployment. No APK reinstall or key rotation is required.
+- **App says connector could not finish:** save the latest Code.gs, select `diagnoseSetup` in Apps Script and click Run. Inspect the Execution log. It reports configuration booleans and each known tab's header status without printing keys, spreadsheet IDs or financial rows. If `ready` is false, use the failed check to identify the problem. If `ready` is true, publish the saved code using Deploy → Manage deployments → Edit → New version → Deploy, then reconnect using that deployment's `/exec` URL. Merely saving code does not update a deployed web app. Opening the latest URL in a browser should show `connectorVersion: "2026-12-07.1"`. Never paste your private sync key into chat.
 
 - **Old setup appears stuck or times out:** check the spreadsheet tab for the old key alert and close it. Replace Code.gs with the latest supplied file and rerun setupTemplate. The latest setup uses a non-blocking window and skips repeated formatting. Update an existing deployment to a new version afterward. No Android app update is required for this connector fix.
 

@@ -1,0 +1,230 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/services.dart';
+
+import '../../shared/models/models.dart';
+
+const notificationLanguages = <String, String>{
+  'en': 'English',
+  'ta_latn': 'Tamil (Tanglish)',
+  'kn_latn': 'Kannada (Kanglish)',
+  'hi_latn': 'Hindi (Hinglish)',
+  'te_latn': 'Telugu (Romanized Telugu)',
+  'mix': 'Random Mix',
+};
+const notificationPersonalities = [
+  'Friendly',
+  'Funny',
+  'Savage',
+  'Motivational',
+  'Professional',
+];
+
+class NotificationCopy {
+  const NotificationCopy(this.id, this.language, this.title, this.body);
+  final String id, language, title, body;
+}
+
+class RomanNotifications {
+  static final templates = <Map<String, dynamic>>[];
+  static Future<void>? _loading;
+  static Future<void> load() => _loading ??= _load().catchError((Object e) {
+    _loading = null;
+    throw e;
+  });
+  static Future<void> _load() async {
+    final loaded = <Map<String, dynamic>>[];
+    for (final language in notificationLanguages.keys.where(
+      (l) => l != 'mix',
+    )) {
+      final data = jsonDecode(
+        await rootBundle.loadString('assets/notifications/$language.json'),
+      ) as Map;
+      loaded.addAll(
+        (data['templates'] as List).map(
+          (e) => Map<String, dynamic>.from(e as Map),
+        ),
+      );
+    }
+    templates
+      ..clear()
+      ..addAll(loaded);
+  }
+
+  static const moneyKeys = {
+    'amount',
+    'spentAmount',
+    'budgetAmount',
+    'remainingAmount',
+    'exceededAmount',
+    'savedAmount',
+    'projectedAmount',
+  };
+  static bool valid(String text, {bool emojis = true}) => text.runes.every(
+    (r) =>
+        r >= 32 && r <= 126 ||
+        r >= 0xc0 && r <= 0x24f ||
+        [0x20b9, 0x20ac, 0xa3].contains(r) ||
+        emojis && [0x1f389, 0x1f4a1, 0x2705, 0x1f642, 0x1f4ca].contains(r),
+  );
+  static String safe(
+    String value, {
+    String fallback = 'Transaction',
+    bool emojis = false,
+  }) {
+    var text = value
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')
+        .replaceAll('’', "'")
+        .replaceAll('–', '-')
+        .replaceAll('—', '-')
+        .replaceAll('·', '-')
+        .replaceAll('…', '...')
+        .trim();
+    if (!valid(text, emojis: emojis)) return fallback;
+    if (!emojis) {
+      for (final e in ['🎉', '💡', '✅', '🙂', '📊']) {
+        text = text.replaceAll(e, '');
+      }
+    }
+    return text.isEmpty ? fallback : text.substring(0, min(text.length, 300));
+  }
+
+  static NotificationCopy compose(
+    String event,
+    Map<String, dynamic> settings, {
+    Map<String, Object?> values = const {},
+    Iterable<String> recent = const [],
+    Random? random,
+  }) {
+    final rng = random ?? Random();
+    if ((settings['notificationEventToggles'] as Map?)?[event] == false) {
+      return const NotificationCopy('disabled', 'en', '', '');
+    }
+    var language = settings['notificationLanguage'] as String? ?? 'en';
+    if (language == 'mix') {
+      final choices =
+          List<String>.from(
+                settings['notificationMix'] as List? ??
+                    ['en', 'ta_latn', 'kn_latn', 'hi_latn', 'te_latn'],
+              )
+              .where((l) => notificationLanguages.containsKey(l) && l != 'mix')
+              .toList();
+      language = choices.isEmpty ? 'en' : choices[rng.nextInt(choices.length)];
+    }
+    final personality =
+        settings['notificationPersonality'] as String? ?? 'Friendly';
+    final filled = <String, String>{};
+    for (final item in values.entries) {
+      if (item.value == null) continue;
+      filled[item.key] = moneyKeys.contains(item.key) && item.value is int
+          ? 'Rs. ${moneyInput(item.value as int)}'
+          : safe(
+              '${item.value}',
+              fallback: switch (item.key) {
+                'merchant' => 'the merchant',
+                'contactName' => 'your contact',
+                'category' => 'this category',
+                'subscriptionName' => 'your payment',
+                'goalName' => 'your goal',
+                _ => 'recorded value',
+              },
+            );
+    }
+    for (final key in [
+      'merchant',
+      'contactName',
+      'category',
+      'subscriptionName',
+      'goalName',
+    ]) {
+      filled.putIfAbsent(
+        key,
+        () => switch (key) {
+          'merchant' => 'the merchant',
+          'contactName' => 'your contact',
+          'category' => 'this category',
+          'subscriptionName' => 'your payment',
+          _ => 'your goal',
+        },
+      );
+    }
+    bool eligible(Map<String, dynamic> t, String lang) =>
+        t['enabled'] == true &&
+        t['language'] == lang &&
+        t['event'] == event &&
+        t['personality'] == personality &&
+        (t['placeholders'] as List).every((p) => filled.containsKey(p));
+    var choices = templates.where((t) => eligible(t, language)).toList();
+    if (choices.isEmpty) {
+      language = 'en';
+      choices = templates.where((t) => eligible(t, 'en')).toList();
+    }
+    final fresh = choices.where((t) => !recent.contains(t['id'])).toList();
+    if (fresh.isNotEmpty) {
+      choices = fresh;
+    } else if (recent.isNotEmpty && choices.length > 1) {
+      choices = choices.where((t) => t['id'] != recent.last).toList();
+    }
+    if (choices.isEmpty) {
+      return NotificationCopy(
+        'fallback.$event',
+        'en',
+        'My Expense Tracker',
+        'Open My Expense Tracker to review ${safe(event.replaceAll('_', ' '))}.',
+      );
+    }
+    final t = choices[rng.nextInt(choices.length)];
+    var body = (t['message'] as String).replaceAllMapped(
+      RegExp(r'\{([A-Za-z]+)\}'),
+      (m) => filled[m[1]]!,
+    );
+    if (settings['notificationEmojis'] == true && '${t['emoji']}'.isNotEmpty) {
+      body += ' ${t['emoji']}';
+    }
+    if (body.contains('{') ||
+        !valid(body, emojis: settings['notificationEmojis'] == true)) {
+      return NotificationCopy(
+        'fallback.$event',
+        'en',
+        'My Expense Tracker',
+        'Open My Expense Tracker to review your recorded finances.',
+      );
+    }
+    return NotificationCopy(
+      t['id'] as String,
+      language,
+      t['title'] as String,
+      body,
+    );
+  }
+
+  static bool quiet(
+    Map<String, dynamic> settings,
+    DateTime at, {
+    bool urgent = false,
+  }) {
+    if (settings['quietHoursEnabled'] != true ||
+        urgent && settings['urgentDuringQuietHours'] != false) {
+      return false;
+    }
+    final start = settings['quietStart'] as int? ?? 22,
+        end = settings['quietEnd'] as int? ?? 7;
+    return start == end ||
+        (start < end
+            ? at.hour >= start && at.hour < end
+            : at.hour >= start || at.hour < end);
+  }
+
+  static DateTime permittedTime(
+    Map<String, dynamic> settings,
+    DateTime at, {
+    bool urgent = false,
+  }) {
+    if (!quiet(settings, at, urgent: urgent)) return at;
+    final end = settings['quietEnd'] as int? ?? 7;
+    var next = DateTime(at.year, at.month, at.day, end);
+    if (!next.isAfter(at)) next = next.add(const Duration(days: 1));
+    return next;
+  }
+}

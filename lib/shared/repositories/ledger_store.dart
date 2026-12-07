@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:drift/drift.dart' show Variable;
 import 'package:crypto/crypto.dart';
+import 'package:uuid/uuid.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -65,6 +66,7 @@ class LedgerStore extends ChangeNotifier {
   BudgetSettings budgets = BudgetSettings();
   Future<void> Function(Entry, bool)? onConfirmed;
   Future<void> Function(Entry)? onDetected;
+  Future<void> Function(Entry)? onResolved;
   void refresh() => notifyListeners();
   Future<void>? _refreshing;
   Future<void> reload() =>
@@ -190,7 +192,116 @@ class LedgerStore extends ChangeNotifier {
         'limit': budgets.dayLimit(indiaNow()),
       }, queue: false);
     }
+    if (settings['finalUpgradeVersion'] != 1) {
+      for (final t in [
+        ('tea', 'Tea', 1500, 'tea'),
+        ('breakfast', 'Breakfast', 6000, 'food'),
+        ('lunch', 'Lunch', 12000, 'food'),
+        ('petrol', 'Petrol', 50000, 'fuel'),
+        ('snacks', 'Snacks', 3000, 'tea'),
+      ]) {
+        if (documents['expenseTemplates']?.containsKey(t.$1) != true) {
+          await put('expenseTemplates', t.$1, {
+            'name': t.$2,
+            'amount': t.$3,
+            'category': t.$4,
+            'merchant': '',
+          }, queue: false);
+        }
+      }
+      await updateSettings({
+        'finalUpgradeVersion': 1,
+        'silentMode':
+            settings['silentMode'] ?? settings['personality'] == 'Silent mode',
+        'personality': settings['personality'] == 'Silent mode'
+            ? 'Friendly'
+            : settings['personality'] ?? 'Friendly',
+        'notificationLanguage':
+            settings['notificationLanguage'] ??
+            (settings['language'] == 'English' ? 'en' : 'ta_latn'),
+        'notificationPersonality':
+            settings['notificationPersonality'] ?? 'Friendly',
+      });
+    }
     if (demo && entries.isEmpty) await loadDemo();
+    await migrateLegacyCashMovements();
+  }
+
+  Future<void> migrateLegacyCashMovements() async {
+    // Stable-ID migration: legacy contact cash movements become ledger entries,
+    // while their contact/settlement documents keep the same IDs and balances.
+    for (final split
+        in list('splits')
+            .where(
+              (s) =>
+                  s['deleted'] != true &&
+                  ['lent', 'borrowed'].contains(s['kind']) &&
+                  s['entryId'] == null,
+            )
+            .toList()) {
+      final entry = Entry(
+        id: 'legacy-loan:${split['id']}',
+        amount: split['amount'] as int,
+        type: split['kind'] as String,
+        linkedId: split['id'] as String,
+        date: DateTime.parse(split['date'] as String),
+        description: 'Migrated contact cash movement',
+      );
+      if (!entries.any((e) => e.id == entry.id)) {
+        await save(entry, fromCloud: true);
+      }
+      await put('splits', split['id'] as String, {
+        ...split,
+        'entryId': entry.id,
+      });
+    }
+    for (final settlement in list(
+      'settlements',
+    ).where((s) => s['deleted'] != true && s['entryId'] == null).toList()) {
+      final entry = Entry(
+        id: 'legacy-settlement:${settlement['id']}',
+        amount: settlement['amount'] as int,
+        type: 'settlement',
+        cashDirection: settlement['direction'] == 'received' ? 'in' : 'out',
+        linkedId: settlement['splitId'] as String,
+        date: DateTime.parse(settlement['date'] as String),
+        description: 'Migrated contact settlement',
+      );
+      if (!entries.any((e) => e.id == entry.id)) {
+        await save(entry, fromCloud: true);
+      }
+      await put('settlements', settlement['id'] as String, {
+        ...settlement,
+        'entryId': entry.id,
+      });
+    }
+    await rebuildSavingsAllocations();
+  }
+
+  Future<void> rebuildSavingsAllocations() async {
+    for (final goal in list(
+      'goals',
+    ).where((g) => g['deleted'] != true && g['openingSaved'] is int)) {
+      final net = list('savingsContributions')
+          .where((c) => c['deleted'] != true && c['goalId'] == goal['id'])
+          .fold<int>(
+            0,
+            (s, c) =>
+                s + (c['withdrawal'] == true ? -1 : 1) * (c['amount'] as int),
+          );
+      final saved = (goal['openingSaved'] as int) + net;
+      if (saved < 0) {
+        throw const FormatException(
+          'Savings allocation history has an invalid negative balance',
+        );
+      }
+      if (saved != goal['saved']) {
+        await put('goals', goal['id'] as String, {
+          ...goal,
+          'saved': saved,
+        }, queue: false);
+      }
+    }
   }
 
   Future<void> _write(
@@ -224,6 +335,12 @@ class LedgerStore extends ChangeNotifier {
       'categories',
       'budgets',
       'goals',
+      'accounts',
+      'savingsContributions',
+      'merchantRules',
+      'expenseTemplates',
+      'refundPlans',
+      'preferences',
     };
     final stamp = DateTime.now().toUtc().toIso8601String();
     final data = {
@@ -278,6 +395,22 @@ class LedgerStore extends ChangeNotifier {
         : jsonDecode(await cipher.decrypt(row.read<String>('payload')))
               as Map<String, dynamic>;
     await put('settings', 'main', {...latest, ...value}, queue: false);
+    if (settings['backupPreferences'] == true) {
+      await put('preferences', 'main', {
+        'name': 'Notification preferences',
+        'values': {
+          for (final k in backedUpPreferenceKeys)
+            if (settings.containsKey(k)) k: settings[k],
+        },
+      });
+    } else if (value['backupPreferences'] == false &&
+        documents['preferences']?['main'] != null) {
+      await put('preferences', 'main', {
+        'name': 'Notification preferences',
+        'deleted': true,
+        'values': {},
+      });
+    }
     if (value.containsKey('adaptiveBudget')) await captureDailyBudget();
   });
   Future<void> setBudgets(BudgetSettings value) async {
@@ -302,6 +435,64 @@ class LedgerStore extends ChangeNotifier {
     if (entry.amount <= 0) {
       throw const FormatException('Amount must be positive');
     }
+    if (!transactionTypes.containsKey(entry.type)) {
+      throw const FormatException('Choose a supported transaction type');
+    }
+    if (!fromCloud) {
+      final allocated = list('savingsContributions')
+          .where((c) => c['deleted'] != true && c['entryId'] == entry.id)
+          .fold<int>(
+            0,
+            (s, c) =>
+                s + (c['withdrawal'] == true ? -1 : 1) * (c['amount'] as int),
+          );
+      if (allocated > 0 &&
+          (entry.deleted ||
+              entry.amount < allocated ||
+              !['transfer', 'investment'].contains(entry.type))) {
+        throw const FormatException(
+          'Withdraw linked goal allocations before deleting or reducing their source transfer',
+        );
+      }
+    }
+    if (entry.accountId.isNotEmpty && entry.accountId == entry.toAccountId) {
+      throw const FormatException(
+        'Source and destination accounts must differ',
+      );
+    }
+    if (!fromCloud && entry.type == 'expense') {
+      final refunded = entries
+          .where(
+            (e) => e.confirmed && e.type == 'refund' && e.linkedId == entry.id,
+          )
+          .fold(0, (s, e) => s + e.amount);
+      if (refunded > 0 && (entry.deleted || entry.amount < refunded)) {
+        throw const FormatException(
+          'Keep the original expense at least as large as its linked refunds. Remove linked refunds before deleting it.',
+        );
+      }
+    }
+    if (!fromCloud && entry.confirmed && entry.type == 'refund') {
+      final original = entries
+          .where(
+            (e) => e.id == entry.linkedId && e.type == 'expense' && e.confirmed,
+          )
+          .firstOrNull;
+      final prior = entries
+          .where(
+            (e) =>
+                e.id != entry.id &&
+                e.linkedId == entry.linkedId &&
+                e.type == 'refund' &&
+                e.confirmed,
+          )
+          .fold(0, (s, e) => s + e.amount);
+      if (original == null || prior + entry.amount > original.amount) {
+        throw const FormatException(
+          'Refund must link an expense and stay within its unrefunded amount',
+        );
+      }
+    }
     final newlyConfirmed =
         entry.confirmed &&
         !entry.deleted &&
@@ -315,13 +506,51 @@ class LedgerStore extends ChangeNotifier {
       );
     }
     entry.account = maskAccount(entry.account);
+    if (entry.accountId.isEmpty && entry.account.isNotEmpty) {
+      final suffix = RegExp(r'\d{4}$').firstMatch(entry.account)?.group(0);
+      final matches = list('accounts')
+          .where(
+            (a) =>
+                a['archived'] != true &&
+                a['deleted'] != true &&
+                suffix != null &&
+                RegExp(r'\d{4}$')
+                        .firstMatch('${a['number'] ?? ''}')
+                        ?.group(0) ==
+                    suffix,
+          )
+          .toList();
+      if (matches.length == 1) entry.accountId = matches.single['id'] as String;
+    }
+    if (!fromCloud && entry.classification == null) {
+      final nature = documents['categories']?[entry.category]?['natureDefault'];
+      if (['essential', 'non-essential'].contains(nature)) {
+        entry.classification = nature as String;
+        entry.essential = nature == 'essential';
+      }
+    }
     if (!fromCloud) entry.updated = DateTime.now().toUtc();
-    await put(
-      'entries',
-      entry.id,
-      entry.toJson(),
-      queue: !fromCloud && (entry.confirmed || entry.deleted),
-    );
+    final prior = documents['entries']?[entry.id];
+    await db.transaction(() async {
+      if (!fromCloud && prior != null) {
+        final before = {...prior}..remove('updated');
+        final after = entry.toJson()..remove('updated');
+        if (jsonEncode(before) != jsonEncode(after)) {
+          await put('audit', const Uuid().v4(), {
+            'entryId': entry.id,
+            'before': prior,
+            'after': entry.toJson(),
+            'date': DateTime.now().toUtc().toIso8601String(),
+          }, queue: false);
+        }
+      }
+      await put(
+        'entries',
+        entry.id,
+        entry.toJson(),
+        queue: !fromCloud && (entry.confirmed || entry.deleted),
+      );
+    });
     final index = entries.indexWhere((e) => e.id == entry.id);
     if (index < 0) {
       entries.add(entry);
@@ -331,12 +560,17 @@ class LedgerStore extends ChangeNotifier {
     if (entry.confirmed && entry.merchant.trim().isNotEmpty && !fromCloud) {
       await put('merchants', merchantKey(entry.merchant), {
         'category': entry.category,
+        'name': entry.merchant,
       }, queue: false);
     }
     if (!fromCloud) await captureDailyBudget();
     notifyListeners();
     if (entry.confirmed && !fromCloud) {
       await onConfirmed?.call(entry, newlyConfirmed);
+    }
+    if (!fromCloud &&
+        (entry.confirmed || entry.status == 'rejected' || entry.deleted)) {
+      await onResolved?.call(entry);
     }
   }
 
@@ -433,7 +667,25 @@ class LedgerStore extends ChangeNotifier {
     if (notify) await onDetected?.call(detected);
   });
 
-  String suggest(String merchant) {
+  String suggest(String merchant, {String sender = '', String account = ''}) {
+    String normalize(String value) =>
+        value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    final normalized = normalize(merchant);
+    for (final rule in list(
+      'merchantRules',
+    ).where((r) => r['deleted'] != true)) {
+      final pattern = normalize('${rule['name'] ?? ''}');
+      if (pattern.isNotEmpty &&
+          normalized.contains(pattern) &&
+          ('${rule['sender'] ?? ''}'.isEmpty ||
+              sender.toLowerCase().contains(
+                '${rule['sender']}'.toLowerCase(),
+              )) &&
+          ('${rule['account'] ?? ''}'.isEmpty ||
+              maskAccount(account).endsWith('${rule['account']}'))) {
+        return rule['category'] as String;
+      }
+    }
     final name = merchant.toLowerCase().trim();
     final remembered = documents['merchants']?[merchantKey(name)]?['category'];
     if (remembered is String) return remembered;
@@ -519,6 +771,7 @@ class LedgerStore extends ChangeNotifier {
       'cooldowns',
       'receipts',
       'merchants',
+      'audit',
       ...featureSheets.keys,
     };
     final staged = <String, Map<String, Map<String, dynamic>>>{};
@@ -539,13 +792,7 @@ class LedgerStore extends ChangeNotifier {
         if (kind == 'entries') {
           final e = Entry.fromJson(data);
           if (e.amount <= 0 ||
-              ![
-                'expense',
-                'income',
-                'refund',
-                'transfer',
-                'investment',
-              ].contains(e.type) ||
+              !transactionTypes.containsKey(e.type) ||
               ![
                 'confirmed',
                 'pending',
@@ -569,6 +816,20 @@ class LedgerStore extends ChangeNotifier {
             throw const FormatException('Invalid budget in backup');
           }
           data = {...data, ...b.toJson(), 'id': 'main'};
+        }
+        if (kind == 'accounts') {
+          if (data['openingBalance'] is! int ||
+              DateTime.tryParse('${data['openingDate']}') == null ||
+              data['currency'] != null && data['currency'] != 'INR') {
+            throw const FormatException('Invalid tracked account in backup');
+          }
+          data['number'] = maskAccount('${data['number'] ?? ''}');
+        }
+        if (kind == 'savingsContributions' &&
+            (data['amount'] is! int ||
+                (data['amount'] as int) <= 0 ||
+                data['goalId'] is! String)) {
+          throw const FormatException('Invalid savings contribution in backup');
         }
         if (kind == 'goals' &&
             ((data['target'] as num?) == null ||

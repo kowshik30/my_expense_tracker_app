@@ -211,6 +211,16 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
       }
       unawaited(syncQuietly());
     };
+    widget.store.onResolved = (entry) async {
+      if (!notifications.ready) return;
+      try {
+        await notifications.plugin.cancel(
+          id: entry.id.hashCode.abs() % 100000 + 500,
+        );
+      } catch (_) {
+        /* Approval remains committed if Android cannot dismiss an old alert. */
+      }
+    };
     final now = indiaNow();
     final next = DateTime(now.year, now.month, now.day + 1);
     midnight = Timer(next.difference(now) + const Duration(seconds: 1), () {
@@ -256,6 +266,13 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
             'remaining': show
                 ? 'Remaining: ${Money.formatPaise(widget.store.budgets.dayLimit(stats.now) - stats.todaySpent)}'
                 : 'Financial details hidden',
+            'monthly': show
+                ? 'Calendar month: ${Money.formatPaise(stats.monthlySpent)}'
+                : 'Financial details hidden',
+            'monthRemaining': show
+                ? 'Cycle remaining: ${Money.formatPaise(SmartBudget(widget.store).remaining)}'
+                : 'Open My Expense Tracker',
+            'day': dayKey(stats.now),
           })
           .catchError((Object _) {}),
     );
@@ -267,7 +284,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
       return;
     }
     try {
-      await google.sync();
+      await google.sync(automatic: true);
     } catch (_) {
       /* A sanitized, persistent error is exposed on the sync screen. */
     }
@@ -344,6 +361,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
     connectivity?.cancel();
     midnight?.cancel();
     widget.store.onConfirmed = null;
+    widget.store.onResolved = null;
     widget.store.onDetected = null;
     google.dispose();
     router.dispose();
@@ -369,7 +387,7 @@ class _LoadedAppState extends State<LoadedApp> with WidgetsBindingObserver {
         google: google,
         notifications: notifications,
         child: LanguageScope(
-          language: widget.store.settings['language'] as String? ?? 'English',
+          language: 'English',
           child: SecurityGate(store: widget.store, child: child!),
         ),
       ),
@@ -425,7 +443,7 @@ class _AppShellState extends State<AppShell> {
         if (mounted) openPage(context, const PermissionsPage(onboarding: true));
       });
     }
-    final lang = store.settings['language'] as String? ?? 'English';
+    const lang = 'English';
     final labels = lang == 'Tamil'
         ? ['முகப்பு', 'வரலாறு', 'பட்ஜெட்', 'அமைப்புகள்']
         : ['Home', 'History', 'Budgets', 'Settings'];

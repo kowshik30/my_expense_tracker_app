@@ -101,7 +101,13 @@ class SmsService {
         ...detected.toJson(),
         'id': 'sms:${r['id']}',
       });
-      entry.category = store.suggest(entry.merchant);
+      if (!['salary', 'interest'].contains(entry.category)) {
+        entry.category = store.suggest(
+          entry.merchant,
+          sender: entry.bank,
+          account: entry.account,
+        );
+      }
       await store.ingest(entry, notify: automatic);
       count++;
     }

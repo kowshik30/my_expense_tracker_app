@@ -5,6 +5,7 @@ import 'package:my_expense_tracker/core/database/app_database.dart';
 import 'package:my_expense_tracker/shared/repositories/ledger_store.dart';
 import 'package:my_expense_tracker/shared/models/models.dart';
 import 'package:my_expense_tracker/core/services/notifications.dart';
+import 'package:my_expense_tracker/core/notifications/roman_notifications.dart';
 
 class CapturingNotifications extends NotificationService {
   final messages = <String>[];
@@ -32,6 +33,7 @@ class CapturingNotifications extends NotificationService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   AndroidFlutterLocalNotificationsPlugin.registerWith();
+  setUpAll(() => RomanNotifications.load());
   late LedgerStore store;
   late CapturingNotifications service;
   setUp(() async {
@@ -89,6 +91,9 @@ void main() {
             .setMockMethodCallHandler(channel, null),
       );
       final actual = NotificationService()..ready = true;
+      await store.ingest(
+        Entry(id: 'synthetic', amount: 20000, merchant: 'SHOP', source: 'sms'),
+      );
       await actual.show(
         store,
         77,
@@ -100,7 +105,8 @@ void main() {
       expect(shown?.method, 'showCategoryNotification');
       expect(shown?.arguments['id'], 77);
       expect(shown?.arguments['payload'], 'entry:synthetic');
-      expect(shown?.arguments['body'], contains('₹200.00'));
+      expect(shown?.arguments['body'], contains('200.00'));
+      expect(shown?.arguments['summary'], contains('200.00'));
     },
   );
   test('notification category actions add without opening a form and are idempotent', () async {
