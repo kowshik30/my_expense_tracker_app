@@ -118,7 +118,16 @@ void main() {
       await store.save(entry);
       await service.checkBudgets(store, expense: entry, at: at);
       final body = service.messages.last;
-      expect(pool.map((t) => t['message']), contains(body));
+      expect(
+        pool.map(
+          (t) => RomanNotifications.messageBody(
+            t['message'] as String,
+            'expense_over_limit',
+            store.settings,
+          ),
+        ),
+        contains(body),
+      );
       expect(service.titles.last, 'My Expense Tracker');
       expect(bodies.reversed.take(49), isNot(contains(body)));
       bodies.add(body);

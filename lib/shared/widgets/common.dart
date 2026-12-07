@@ -133,10 +133,12 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.actions = const [],
     this.floatingActionButton,
+    this.spacing = 10,
   });
   final String title;
   final List<Widget> children, actions;
   final Widget? floatingActionButton;
+  final double spacing;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: AppText(title), actions: actions),
@@ -149,7 +151,7 @@ class PageBody extends StatelessWidget {
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
             itemCount: children.length,
-            separatorBuilder: (_, index) => const SizedBox(height: 10),
+            separatorBuilder: (_, index) => SizedBox(height: spacing),
             itemBuilder: (_, index) => children[index],
           ),
         ),
@@ -200,7 +202,7 @@ Future<T?> openPage<T>(BuildContext context, Widget page) => Navigator.push<T>(
   ),
 );
 Color budgetColor(int spent, int limit) => spent >= limit
-    ? Colors.red
+    ? const Color(0xFFA4546D)
     : spent * 100 >= limit * 75
-    ? Colors.orange
-    : Colors.green;
+    ? const Color(0xFF8B663C)
+    : const Color(0xFF3E6C5C);

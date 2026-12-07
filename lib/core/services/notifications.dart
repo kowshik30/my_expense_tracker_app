@@ -359,7 +359,7 @@ class NotificationService {
     body = RomanNotifications.safe(
       body,
       fallback: 'Open My Expense Tracker to review your recorded finances.',
-      emojis: store.settings['notificationEmojis'] == true,
+      emojis: RomanNotifications.emojisEnabled(store.settings),
     );
     if (!urgent) {
       final minutes =
@@ -746,7 +746,7 @@ class NotificationService {
     body = RomanNotifications.safe(
       body,
       fallback: 'Open My Expense Tracker to review your reminder.',
-      emojis: store.settings['notificationEmojis'] == true,
+      emojis: RomanNotifications.emojisEnabled(store.settings),
     );
     final date = tz.TZDateTime(
       tz.local,

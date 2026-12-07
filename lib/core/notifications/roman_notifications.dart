@@ -76,12 +76,73 @@ class RomanNotifications {
     'savedAmount',
     'projectedAmount',
   };
+  static const allowedEmojis = {
+    '🎉',
+    '💡',
+    '✅',
+    '🙂',
+    '📊',
+    '🌿',
+    '💜',
+    '🛒',
+    '🧾',
+    '💰',
+    '🔔',
+    '🌱',
+    '🍲',
+    '🍵',
+    '🚗',
+  };
+  static final _emojiRunes = {
+    for (final emoji in allowedEmojis) emoji.runes.single,
+  };
+  static bool emojisEnabled(Map<String, dynamic> settings) =>
+      settings['notificationEmojis'] != false;
+  static String messageBody(
+    String message,
+    String event,
+    Map<String, dynamic> settings, {
+    String? emoji,
+  }) {
+    if (!emojisEnabled(settings)) return message;
+    final contextual = switch (event) {
+      'daily_approaching' ||
+      'expense_over_limit' ||
+      'cooldown' ||
+      'wishlist' => '🌿',
+      'daily_exceeded' || 'monthly_exceeded' || 'budget_dialogue' => '💜',
+      'food' => '🍲',
+      'snack' => '🍵',
+      'shopping' => '🛒',
+      'transport' => '🚗',
+      'detection' => '🧾',
+      'income' || 'salary' => '💰',
+      'refund' => '✅',
+      'goal_reminder' || 'savings_goal' => '🌱',
+      'subscription' ||
+      'emi' ||
+      'settlement' ||
+      'pending_refund' ||
+      'borrowed' ||
+      'lent' => '🔔',
+      'wrapped' ||
+      'daily_review' ||
+      'weekly_review' ||
+      'monthly_approaching' => '📊',
+      _ => '🙂',
+    };
+    final selected = emoji != null && allowedEmojis.contains(emoji)
+        ? emoji
+        : contextual;
+    return '$message $selected';
+  }
+
   static bool valid(String text, {bool emojis = true}) => text.runes.every(
     (r) =>
         r >= 32 && r <= 126 ||
         r >= 0xc0 && r <= 0x24f ||
         [0x20b9, 0x20ac, 0xa3].contains(r) ||
-        emojis && [0x1f389, 0x1f4a1, 0x2705, 0x1f642, 0x1f4ca].contains(r),
+        emojis && _emojiRunes.contains(r),
   );
   static String safe(
     String value, {
@@ -96,12 +157,13 @@ class RomanNotifications {
         .replaceAll('·', '-')
         .replaceAll('…', '...')
         .trim();
-    if (!valid(text, emojis: emojis)) return fallback;
     if (!emojis) {
-      for (final e in ['🎉', '💡', '✅', '🙂', '📊']) {
+      for (final e in allowedEmojis) {
         text = text.replaceAll(e, '');
       }
     }
+    if (!valid(text, emojis: emojis)) return fallback;
+    text = text.trim();
     return text.isEmpty ? fallback : text.substring(0, min(text.length, 300));
   }
 
@@ -165,7 +227,7 @@ class RomanNotifications {
           chosen['id'] as String,
           language,
           'My Expense Tracker',
-          chosen['message'] as String,
+          messageBody(chosen['message'] as String, event, settings),
         );
       }
     }
@@ -236,11 +298,8 @@ class RomanNotifications {
       RegExp(r'\{([A-Za-z]+)\}'),
       (m) => filled[m[1]]!,
     );
-    if (settings['notificationEmojis'] == true && '${t['emoji']}'.isNotEmpty) {
-      body += ' ${t['emoji']}';
-    }
-    if (body.contains('{') ||
-        !valid(body, emojis: settings['notificationEmojis'] == true)) {
+    body = messageBody(body, event, settings, emoji: t['emoji'] as String?);
+    if (body.contains('{') || !valid(body, emojis: emojisEnabled(settings))) {
       return NotificationCopy(
         'fallback.$event',
         'en',

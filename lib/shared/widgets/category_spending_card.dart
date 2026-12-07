@@ -21,6 +21,8 @@ class CategorySpendingCard extends StatelessWidget {
     required this.totalKey,
     required this.emptyMessage,
     required this.semanticLabel,
+    this.showPercentages = false,
+    this.subtitle,
   });
   final String title, emptyMessage, semanticLabel;
   final Widget selector;
@@ -29,6 +31,8 @@ class CategorySpendingCard extends StatelessWidget {
   final Map<String, String> categoryNames;
   final ValueChanged<String> onCategorySelected;
   final Key chartKey, totalKey;
+  final bool showPercentages;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +63,14 @@ class CategorySpendingCard extends StatelessWidget {
                 selector,
               ],
             ),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  subtitle!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             const SizedBox(height: 10),
             SizedBox(
               height: 166,
@@ -167,42 +179,68 @@ class CategorySpendingCard extends StatelessWidget {
                 onTap: () => select(i),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppTheme
-                              .chartColors[i % AppTheme.chartColors.length],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          categoryNames[categories[i].key] ?? categories[i].key,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final stacked =
+                          constraints.maxWidth < 300 ||
+                          MediaQuery.textScalerOf(context).scale(1) > 1.25;
+                      final amount =
+                          '${Money.formatPaise(categories[i].value)}${showPercentages ? ' · ${(categories[i].value * 100 / categories.fold<int>(0, (sum, item) => sum + item.value)).toStringAsFixed(1)}%' : ''}';
+                      return Row(
+                        children: [
+                          Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppTheme
+                                  .chartColors[i % AppTheme.chartColors.length],
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        Money.formatPaise(categories[i].value),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.chevron_right,
-                        size: 15,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ],
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  categoryNames[categories[i].key] ??
+                                      categories[i].key,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (stacked)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      amount,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          if (!stacked)
+                            Text(
+                              amount,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 15,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),

@@ -10,7 +10,7 @@ import 'package:my_expense_tracker/shared/repositories/ledger_store.dart';
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets(
-    'Android posts different unwrapped spending dialogues in five languages',
+    'Android posts different authored spending dialogues with friendly emojis in five languages',
     (tester) async {
       final store = LedgerStore(
         AppDatabase.inMemory(),
@@ -75,7 +75,15 @@ void main() {
           );
           final active = await service.plugin.getActiveNotifications();
           final shown = active
-              .where((n) => n.body == chosen['message'])
+              .where(
+                (n) =>
+                    n.body ==
+                    RomanNotifications.messageBody(
+                      chosen['message'] as String,
+                      'expense_over_limit',
+                      store.settings,
+                    ),
+              )
               .toList();
           expect(shown, hasLength(1));
           expect(shown.single.title, 'My Expense Tracker');

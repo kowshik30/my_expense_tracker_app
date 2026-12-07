@@ -30,7 +30,7 @@ object CategoryNotification {
         views.setTextViewText(R.id.category_amount, summary)
         views.setTextViewText(R.id.category_message, body)
         val night = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val textColor = android.graphics.Color.parseColor(if (night) "#84BDFF" else "#123E68")
+        val textColor = android.graphics.Color.parseColor(if (night) "#CBBCE2" else "#79649D")
         views.setTextColor(R.id.category_amount, textColor)
         views.setTextColor(R.id.category_hint, textColor)
         views.setTextColor(R.id.category_message, textColor)

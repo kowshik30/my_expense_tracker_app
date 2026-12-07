@@ -266,3 +266,16 @@ Daily, monthly and category spending alerts share each language's dialogue pool.
 Catalog total: 2,285 templates, including 50 standalone spending dialogues per language. The original integration-test performance results under artifacts/final-upgrade remain measurements of 1.2.0, not new 1.2.1 benchmarks.
 
 Notification update downloads: [signed 1.2.1 APK](outputs/notification-update/My-Expense-Tracker-1.2.1.apk) and [update package with all dialogues and checksums](outputs/notification-update/My-Expense-Tracker-Notification-Update.zip). Validation: 157 unit/widget tests, clean analysis, ten real Android notification bodies verified, matching release signature and successful emulator upgrade installation/launch. No Sheets connector change is needed for 1.2.1.
+
+
+## Soft Lavender — 1.3.0+11
+
+The shared Material theme uses the requested Soft Lavender background/surface/primary/text/chart/progress palette, with a matching dark lavender variant. Theme preferences are retained. Charts, native approval text, Android widgets, launcher and launch backgrounds use the refreshed colours. Distinct muted category and budget-status colours remain available.
+
+Spending Analytics now has four aligned overview metrics, consistent card padding and section gaps, separate dated chart sections, a seven-column calendar, and expandable details for the remaining metrics and comparisons. Legends wrap on narrow screens and with large text. Chart/category/date drilldowns and planning/report links remain available. Calendar-month charts are distinguished from active salary-cycle budgets.
+
+Notifications add one contextual emoji by default when no emoji preference has been saved. An explicitly disabled emoji preference is preserved. The Roman-script validator permits a small approved emoji set, and notification preview, immediate alerts and scheduled reminders use the same preference. Existing funny dialogue rotation remains intact.
+
+Validation: 164 unit/widget tests pass; static analysis is clean; analytics is exercised at 320/390/800 logical pixels, doubled text size and dark mode. The Android walkthrough captures twelve actual screens in [the gallery](artifacts/soft-lavender/index.html). Ten actual Android notification bodies with emojis were verified across all five languages. Test ledgers are isolated and synthetic; the production target remains lib/main.dart. No ledger schema, account, transaction or spreadsheet changes are needed for this visual update.
+
+Soft Lavender downloads: [signed 1.3.0 APK](outputs/soft-lavender/My-Expense-Tracker-1.3.0.apk), [complete update package](outputs/soft-lavender/My-Expense-Tracker-Soft-Lavender.zip), and [screenshots](artifacts/soft-lavender/index.html). Release signature/permissions verified; in-place emulator installation and startup passed.

@@ -2,20 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 
 class AppTheme {
-  static const primary = Color(0xFF6558E8);
-  static const background = Color(0xFFF8F9FC);
-  static const ink = Color(0xFF171927);
-  static const secondaryText = Color(0xFF777B89);
-  static const mint = Color(0xFF48B8A5);
-  static const amber = Color(0xFFF1B85B);
-  static const pink = Color(0xFFEF8CA4);
+  static const primary = Color(0xFF79649D);
+  static const background = Color(0xFFF4F1F8);
+  static const surface = Color(0xFFFDFCFF);
+  static const ink = Color(0xFF3C3448);
+  static const secondaryText = Color(0xFF756981);
+  static const chart = Color(0xFFB8A8D7);
+  static const chartBar = Color(0xFFA99BC5);
+  static const progressTrack = Color(0xFFE8E1F0);
+  static const mint = Color(0xFF75998D);
+  static const amber = Color(0xFFAF8654);
+  static const pink = Color(0xFFB47D91);
   static const chartColors = [
-    Color(0xFFB5ACF4),
-    Color(0xFF9FDCD0),
-    Color(0xFFF5D39B),
-    Color(0xFFF3B8C8),
-    Color(0xFFADC8F0),
-    Color(0xFFC8B7DF),
+    chart,
+    Color(0xFFA8C3B7),
+    Color(0xFFDAC4A7),
+    Color(0xFFD4AFBF),
+    Color(0xFFAEBED5),
+    Color(0xFFC9B5CF),
   ];
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
@@ -23,26 +27,25 @@ class AppTheme {
     final dark = brightness == Brightness.dark;
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: dark ? const Color(0xFF4A9DFF) : primary,
+          seedColor: primary,
           brightness: brightness,
         ).copyWith(
-          primary: dark ? const Color(0xFF84BDFF) : primary,
-          onPrimary: dark ? const Color(0xFF062B55) : Colors.white,
-          surface: dark ? const Color(0xFF0B1628) : background,
-          onSurface: dark ? const Color(0xFFE8F1FF) : ink,
-          onSurfaceVariant: dark
-              ? const Color(0xFFA8BCD5)
-              : const Color(0xFF656A7A),
-          surfaceContainerLowest: dark ? const Color(0xFF12243B) : Colors.white,
-          outlineVariant: dark
-              ? const Color(0xFF2B4565)
-              : const Color(0xFFECECF4),
+          primary: dark ? const Color(0xFFCBBCE2) : primary,
+          onPrimary: dark ? const Color(0xFF332A40) : Colors.white,
+          surface: dark ? const Color(0xFF2C2635) : surface,
+          onSurface: dark ? const Color(0xFFF4EEF9) : ink,
+          onSurfaceVariant: dark ? const Color(0xFFC5B9D1) : secondaryText,
+          surfaceContainerLowest: dark ? const Color(0xFF2C2635) : surface,
+          surfaceContainerHighest: dark
+              ? const Color(0xFF44394F)
+              : progressTrack,
+          outlineVariant: dark ? const Color(0xFF44394F) : progressTrack,
         );
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       fontFamily: 'Manrope',
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: dark ? const Color(0xFF211D29) : background,
     );
     return base.copyWith(
       textTheme: base.textTheme.copyWith(
@@ -68,7 +71,7 @@ class AppTheme {
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: base.scaffoldBackgroundColor,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -113,7 +116,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? const Color(0xFF1A304B) : background,
+        fillColor: dark ? const Color(0xFF362E41) : background,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
@@ -162,6 +165,12 @@ class AppTheme {
         color: scheme.outlineVariant,
         space: 24,
         thickness: 1,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: scheme.primary,
+        linearTrackColor: scheme.outlineVariant,
+        circularTrackColor: scheme.outlineVariant,
+        borderRadius: BorderRadius.circular(8),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {

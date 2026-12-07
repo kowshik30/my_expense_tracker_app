@@ -127,7 +127,7 @@ class _NotificationPreferencesPageState
               perform(context, () => change('notificationPersonality', v!)),
         ),
         toggle('silentMode', 'Silent Mode'),
-        toggle('notificationEmojis', 'Enable Emojis'),
+        toggle('notificationEmojis', 'Enable Emojis', initial: true),
         const ListTile(
           title: Text('Application language remains English'),
           subtitle: Text(

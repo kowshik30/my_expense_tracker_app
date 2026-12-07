@@ -9,6 +9,38 @@ import 'package:my_expense_tracker/core/localization/strings.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => RomanNotifications.load());
+  test(
+    'contextual emojis are friendly, valid, optional and enabled by default',
+    () {
+      for (final event in [
+        'expense_over_limit',
+        'detection',
+        'subscription',
+        'food',
+        'shopping',
+        'refund',
+      ]) {
+        final decorated = RomanNotifications.messageBody(
+          'A gentle reminder.',
+          event,
+          {},
+        );
+        expect(decorated, isNot('A gentle reminder.'));
+        expect(RomanNotifications.valid(decorated), true);
+        expect(RomanNotifications.valid(decorated, emojis: false), false);
+        expect(
+          RomanNotifications.messageBody('A gentle reminder.', event, {
+            'notificationEmojis': false,
+          }),
+          'A gentle reminder.',
+        );
+        expect(
+          RomanNotifications.safe(decorated, emojis: false),
+          'A gentle reminder.',
+        );
+      }
+    },
+  );
   test('catalog contains at least 200 unique enabled messages in each Roman language', () {
     final ids = <String>{};
     for (final l in notificationLanguages.keys.where((l) => l != 'mix')) {
@@ -56,7 +88,11 @@ void main() {
                 .toSet()) {
           final copy = RomanNotifications.compose(
             event,
-            {'notificationLanguage': l, 'notificationPersonality': tone},
+            {
+              'notificationLanguage': l,
+              'notificationPersonality': tone,
+              'notificationEmojis': false,
+            },
             values: data,
             random: Random(4),
           );
@@ -120,7 +156,22 @@ void main() {
         );
         expect(copy.language, language);
         expect(copy.title, 'My Expense Tracker');
-        expect(pool.map((t) => t['message']), contains(copy.body));
+        expect(
+          pool.map(
+            (t) => RomanNotifications.messageBody(
+              t['message'] as String,
+              [
+                'daily_approaching',
+                'daily_exceeded',
+                'expense_over_limit',
+                'monthly_exceeded',
+                'food',
+              ][i % 5],
+              settings,
+            ),
+          ),
+          contains(copy.body),
+        );
         expect(used.reversed.take(49), isNot(contains(copy.id)));
         used.add(copy.id);
         settings['budgetDialogueRecentIds'] =
@@ -144,7 +195,14 @@ void main() {
         (t) => t['id'] == copy.id,
       );
       expect(authored['language'], copy.language);
-      expect(copy.body, authored['message']);
+      expect(
+        copy.body,
+        RomanNotifications.messageBody(
+          authored['message'] as String,
+          'expense_over_limit',
+          {},
+        ),
+      );
     }
   });
   test('quiet hours handle overnight and urgent exceptions', () {

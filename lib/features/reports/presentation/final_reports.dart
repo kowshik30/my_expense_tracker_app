@@ -13,6 +13,7 @@ import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/record_editor.dart';
 import '../../../core/services/finance_tools.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../expenses/presentation/entry_form.dart';
 
 class FinancialActivityPage extends StatelessWidget {
@@ -95,7 +96,7 @@ class FinancialActivityPage extends StatelessWidget {
                     barRods: [
                       BarChartRodData(
                         toY: stats.income / 100,
-                        color: Colors.green,
+                        color: AppTheme.mint,
                         width: 36,
                       ),
                     ],
@@ -105,7 +106,7 @@ class FinancialActivityPage extends StatelessWidget {
                     barRods: [
                       BarChartRodData(
                         toY: stats.monthlySpent.clamp(0, 1 << 53) / 100,
-                        color: Colors.blue,
+                        color: Theme.of(context).colorScheme.primary,
                         width: 36,
                       ),
                     ],

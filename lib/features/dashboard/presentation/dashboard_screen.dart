@@ -240,8 +240,8 @@ class _HomePageState extends State<HomePage> {
                         color: touchedDay == i + 1
                             ? scheme.primary
                             : sameMonth(now, selectedMonth) && i + 1 == now.day
-                            ? AppTheme.mint
-                            : scheme.primary.withValues(alpha: .25),
+                            ? scheme.primary
+                            : AppTheme.chartBar,
                       ),
                     ],
                   ),
