@@ -12,13 +12,24 @@ assert.equal(code,'const SCHEMA = '+JSON.stringify(schema,null,2)+';\n\n'+source
 let writes=0, released=0, locked=true, blockingAlerts=0, dialogs=0, formatting=0;
 const logs=[];
 class Sheet {
-  constructor(name){this.name=name;this.cells=new Map();this.max=1000;this.raw=[];}
+  constructor(name){this.name=name;this.cells=new Map();this.max=1000;this.raw=[];this.hidden=false;this.charts=[];}
   getName(){return this.name;}
   getLastRow(){return Math.max(0,...[...this.cells.keys()].filter(k=>this.cells.get(k)!=='').map(k=>Number(k.split(':')[0])));}
   getMaxRows(){return this.max;}
   insertRowsAfter(_,n){this.max+=n;}
   setFrozenRows(){formatting++;} setRowHeight(){formatting++;} setColumnWidths(){formatting++;} setColumnWidth(){formatting++;}
+  showSheet(){this.hidden=false;} hideSheet(){this.hidden=true;} setHiddenGridlines(){}
+  getCharts(){return this.charts;}
+  insertChart(chart){this.charts.push(chart);}
+  newChart(){const builder={};for(const name of ['setChartType','addRange','setPosition','setOption'])builder[name]=()=>builder;builder.build=()=>({});return builder;}
   getRange(row,col,rows,cols){
+    if(typeof row==='string'){
+      const m=/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(row);
+      assert(m,'Mock supports bounded A1 ranges');
+      const column=s=>[...s].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
+      col=column(m[1]);rows=Number(m[4]??m[2])-Number(m[2])+1;cols=column(m[3]??m[1])-col+1;row=Number(m[2]);
+    }
+    rows??=1;cols??=1;
     const sheet=this;
     const range={
       getValues:()=>Array.from({length:rows},(_,r)=>Array.from({length:cols},(_,c)=>sheet.cells.get(`${row+r}:${col+c}`)??'')),
@@ -26,7 +37,10 @@ class Sheet {
       clearContent(){for(let i=0;i<rows;i++)for(let j=0;j<cols;j++)sheet.cells.delete(`${row+i}:${col+j}`);return range;},
     };
     range.getDisplayValues=()=>range.getValues().map(r=>r.map(String));
-    for(const name of ['setBackground','setFontColor','setFontWeight','setWrap','setNumberFormat']) range[name]=()=>range;
+    range.getValue=()=>range.getValues()[0][0];
+    range.setValue=value=>range.setValues([[value]]);
+    range.setFormulas=values=>range.setValues(values);
+    for(const name of ['setBackground','setFontColor','setFontWeight','setWrap','setNumberFormat','setFontSize']) range[name]=()=>range;
     return range;
   }
 }
@@ -36,6 +50,7 @@ const book={
   getSheetByName:name=>sheets.get(name),
   insertSheet(name){const sheet=new Sheet(name);sheets.set(name,sheet);return sheet;},
   getSheets:()=>[...sheets.values()],
+  setActiveSheet:()=>{},
 };
 const properties=new Map();
 const context=vm.createContext({
@@ -44,7 +59,8 @@ const context=vm.createContext({
     getUi:()=>({alert(){blockingAlerts++;},showModelessDialog(){dialogs++;},ButtonSet:{OK:'OK'}})},
   HtmlService:{createHtmlOutput:text=>({text,setWidth(){return this;},setHeight(){return this;}})},
   PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k),setProperty(k,v){properties.set(k,v);}})},
-  Utilities:{getUuid:()=> 'synthetic-test-uuid-with-enough-entropy'},
+  Utilities:{getUuid:()=> 'synthetic-test-uuid-with-enough-entropy',formatDate:()=> '2026'},
+  Charts:{ChartType:{COLUMN:'COLUMN'}},
   LockService:{getScriptLock:()=>({tryLock:()=>locked,releaseLock:()=>released++})},
   ContentService:{MimeType:{JSON:'application/json'},createTextOutput:text=>({text,setMimeType(){return this;}})},
 });
@@ -96,8 +112,44 @@ assert.deepEqual(call('GET','/values/Transactions!A2:T').data.values,values,'set
 locked=false;
 assert.equal(request({operation:'info'}).code,'busy');
 locked=true;
+// A simpler presentation must preserve authoritative rows, manual liabilities and credentials.
+context.simplifyWorkbook();
+assert.equal(properties.get('SYNC_KEY'),key);
+assert.equal(properties.get('SIMPLE_LAYOUT'),'1');
+assert.deepEqual(call('GET','/values/Transactions!A2:T').data.values,values);
+assert.equal(sheets.get('Daily Spend').getRange('C6').getValue(),125);
+assert.deepEqual([...sheets.values()].filter(s=>!s.hidden).map(s=>s.name),['Daily Spend','Monthly Chart','Liabilities','Investments']);
+assert.equal(sheets.get('Monthly Chart').charts.length,1);
+sheets.get('Liabilities').getRange('A6:C6').setValues([['Manual loan',1000,250]]);
+context.simplifyWorkbook();
+assert.equal(sheets.get('Monthly Chart').charts.length,1,'repeated setup must not duplicate charts');
+assert.deepEqual(sheets.get('Liabilities').getRange('A6:C6').getValues(),[['Manual loan',1000,250]]);
+const makeRow=(type,amount,status='confirmed',date='2026-12-06')=>{
+  const row=[...values[0]];row[1]=date;row[3]=amount;row[5]=type;row[16]=status;return row;
+};
+const projected=context.simpleRows_([
+  makeRow('expense','100.10'),makeRow('refund','20'),makeRow('investment','50'),makeRow('redemption','10'),
+  makeRow('transfer','500'),makeRow('borrowed','1000'),makeRow('loan_repayment','100'),
+  makeRow('expense','900','deleted'),makeRow('expense','800','pending'),
+],{food:'Food'});
+assert.equal(projected.spending.length,2);
+assert.equal(projected.spending[0][1],'Food');
+assert.equal(projected.spending.reduce((n,r)=>n+Math.round(r[2]*100),0),8010);
+assert.deepEqual(Array.from(projected.investments,r=>r[2]),[50,-10]);
+assert.throws(()=>context.simpleRows_([makeRow('expense','bad')],{}),/Invalid transaction amount/);
+assert.equal(call('POST','/values:batchUpdate',body).ok,true);
+assert.equal(sheets.get('Daily Spend').getRange('C6').getValue(),125,'app writes refresh simple pages');
+const refresh=context.refreshSimplePages_;
+context.refreshSimplePages_=()=>{throw new Error('Synthetic report failure');};
+assert.equal(call('POST','/values:batchUpdate',body).ok,true,'report failure must not report authoritative writes as failed');
+assert.equal(properties.get('SIMPLE_REFRESH_NEEDED'),'1');
+assert.deepEqual(call('GET','/values/Transactions!A2:T').data.values,values);
+context.refreshSimplePages_=refresh;
+context.refreshSimplePages();
+assert.equal(properties.get('SIMPLE_REFRESH_NEEDED'),'0');
 assert.equal(call('POST','/values/Transactions!A2:T:clear',{}).ok,true);
 assert.deepEqual(call('GET','/values/Transactions!A2:T').data.values,[]);
+assert.equal(sheets.get('Daily Spend').getRange('C6').getValue(),'','clearing authoritative rows must clear the report');
 assert(released>0);
 if(process.env.SHEETS_CONTRACT_REQUESTS) {
   const requests=JSON.parse(await fs.readFile(process.env.SHEETS_CONTRACT_REQUESTS,'utf8'));

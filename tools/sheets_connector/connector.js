@@ -1,10 +1,18 @@
 // SCHEMA is included above this code in the delivered Code.gs.
 // Bound to your private Google Sheet. No OAuth client ID or client secret needed.
-const CONNECTOR_VERSION = '2026-12-07.1';
+const CONNECTOR_VERSION = '2026-12-07.2';
+const SIMPLE_PAGES = {
+  'Daily Spend': ['Date', 'Category', 'Amount (INR)', 'Note'],
+  'Monthly Chart': ['Month', 'Spending (INR)'],
+  'Liabilities': ['Name', 'Total owed (INR)', 'Paid (INR)', 'Balance (INR)', 'Due date'],
+  'Investments': ['Date', 'Investment', 'Amount (INR)', 'Note'],
+};
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Expense Tracker')
     .addItem('Initialize template', 'setupTemplate')
     .addItem('Connection details', 'showConnectionDetails')
+    .addItem('Use simple layout', 'simplifyWorkbook')
+    .addItem('Refresh simple pages', 'refreshSimplePages')
     .addItem('Rotate private sync key', 'rotateSyncKey').addToUi();
 }
 
@@ -22,9 +30,122 @@ function setupTemplate() {
   if (!properties.getProperty('SYNC_KEY')) {
     properties.setProperty('SYNC_KEY', Utilities.getUuid() + Utilities.getUuid());
   }
+  if (book.getSheetByName('Daily Spend') && book.getSheetByName('Monthly Chart')) simplifyWorkbook_(book);
   SpreadsheetApp.flush();
   showConnectionDetails();
   return {spreadsheetId: book.getId(), configured: true};
+}
+
+// Optional presentation layer. Sync names, headers, rows and keys stay intact.
+function simplifyWorkbook() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Sync is running. Try again shortly.');
+  try {
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    if (!book) throw new Error('Open this script from your spreadsheet.');
+    simplifyWorkbook_(book);
+  } finally { lock.releaseLock(); }
+}
+
+function simplifyWorkbook_(book) {
+  // Reject unrelated tabs with these names before making any changes.
+  Object.keys(SIMPLE_PAGES).forEach(name => {
+    const sheet = book.getSheetByName(name);
+    if (!sheet) return;
+    const expected = SIMPLE_PAGES[name];
+    const actual = sheet.getRange(5, 1, 1, expected.length).getDisplayValues()[0];
+    if (actual.some((v, i) => v !== expected[i])) throw new Error('Existing ' + name + ' tab has a different layout. Rename it first to preserve it.');
+  });
+  Object.keys(SIMPLE_PAGES).forEach(name => {
+    const sheet = book.getSheetByName(name) || book.insertSheet(name);
+    sheet.showSheet();
+    sheet.getRange(2, 1).setValue(name).setFontSize(16).setFontWeight('bold');
+    sheet.getRange(5, 1, 1, SIMPLE_PAGES[name].length).setValues([SIMPLE_PAGES[name]])
+      .setBackground('#047857').setFontColor('#FFFFFF').setFontWeight('bold');
+    sheet.setFrozenRows(5);
+    sheet.setColumnWidths(1, SIMPLE_PAGES[name].length, 170);
+    sheet.setHiddenGridlines(true);
+  });
+  const daily = book.getSheetByName('Daily Spend');
+  daily.getRange('A3').setValue('From app sync. Refunds reduce spending. Add or edit expenses in the app.');
+  daily.setColumnWidth(4, 400);
+  const investments = book.getSheetByName('Investments');
+  investments.getRange('A3').setValue('Contributions +, redemptions −. These are cash flows, not portfolio value.');
+  investments.setColumnWidth(4, 400);
+  const liabilities = book.getSheetByName('Liabilities');
+  liabilities.getRange('A3').setValue('Manual sheet tracker. Enter total owed and payments. These rows do not sync to the app.');
+  liabilities.getRange('B6:C205').setNumberFormat('"₹"#,##0.00');
+  liabilities.getRange('D6:D205').setNumberFormat('"₹"#,##0.00').setFormulas(
+    Array.from({length: 200}, (_, i) => ['=IF(OR(A' + (i+6) + '="",B' + (i+6) + '=""),"",B' + (i+6) + '-N(C' + (i+6) + '))']));
+  liabilities.getRange('E6:E205').setNumberFormat('dd mmm yyyy');
+  const monthly = book.getSheetByName('Monthly Chart');
+  monthly.getRange('A3').setValue('Year');
+  if (!monthly.getRange('B3').getValue()) monthly.getRange('B3').setValue(Number(Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy')));
+  monthly.getRange('D3').setValue('Change the year to review another year.');
+  monthly.getRange('A6:B17').setFormulas(Array.from({length:12}, (_, i) => [
+    '=TEXT(DATE($B$3,' + (i+1) + ',1),"mmm")',
+    '=SUMIFS(\'Daily Spend\'!C:C,\'Daily Spend\'!A:A,">="&DATE($B$3,' + (i+1) + ',1),\'Daily Spend\'!A:A,"<"&DATE($B$3,' + (i+2) + ',1))',
+  ]));
+  monthly.getRange('A6:A17').setNumberFormat('mmm');
+  monthly.getRange('B6:B17').setNumberFormat('"₹"#,##0.00');
+  if (!monthly.getCharts().length) monthly.insertChart(monthly.newChart().setChartType(Charts.ChartType.COLUMN)
+    .addRange(monthly.getRange('A5:B17')).setPosition(5, 4, 0, 0)
+    .setOption('title', 'Monthly spending (INR)').setOption('legend', {position:'none'})
+    .setOption('colors', ['#047857']).setOption('vAxis', {format:'₹#,##0.##'}).build());
+  PropertiesService.getScriptProperties().setProperty('SIMPLE_LAYOUT', '1');
+  refreshSimplePages_(book);
+  book.getSheets().forEach(sheet => {
+    if (Object.prototype.hasOwnProperty.call(SCHEMA, sheet.getName()) || sheet.getName() === 'Start Here') sheet.hideSheet();
+  });
+  book.setActiveSheet(daily);
+}
+
+function refreshSimplePages() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) throw new Error('Sync is running. Try again shortly.');
+  try { refreshSimplePages_(SpreadsheetApp.getActiveSpreadsheet()); }
+  finally { lock.releaseLock(); }
+}
+
+function simpleRows_(rows, categories) {
+  const spending = [], investments = [];
+  rows.forEach(row => {
+    if (row[16] !== 'confirmed') return;
+    const date = String(row[1]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid transaction date');
+    const amount = Number(row[3]);
+    if (String(row[3]).trim() === '' || !Number.isFinite(amount) || amount < 0) throw new Error('Invalid transaction amount');
+    const serial = Date.parse(date + 'T00:00:00Z') / 86400000 + 25569;
+    const label = categories[row[6]] || row[6] || 'Others';
+    const note = row[9] || row[8] || '';
+    if (row[5] === 'expense' || row[5] === 'refund') spending.push([serial, label, row[5] === 'refund' ? -amount : amount, note]);
+    if (row[5] === 'investment' || row[5] === 'redemption') investments.push([serial, row[8] || label, row[5] === 'redemption' ? -amount : amount, note]);
+  });
+  spending.sort((a,b) => b[0]-a[0]);
+  investments.sort((a,b) => b[0]-a[0]);
+  return {spending:spending, investments:investments};
+}
+
+function refreshSimplePages_(book) {
+  const source = book.getSheetByName('Transactions');
+  if (!source) throw new Error('Run setupTemplate first.');
+  const categorySheet = book.getSheetByName('Categories');
+  const categories = Object.create(null);
+  if (categorySheet && categorySheet.getLastRow() > 1) categorySheet.getRange(2,1,categorySheet.getLastRow()-1,2).getValues().forEach(r => { categories[r[0]] = r[1]; });
+  const rows = source.getLastRow() > 1 ? source.getRange(2,1,source.getLastRow()-1,20).getValues() : [];
+  const report = simpleRows_(rows, categories);
+  [['Daily Spend',report.spending],['Investments',report.investments]].forEach(pair => {
+    const sheet = book.getSheetByName(pair[0]);
+    if (!sheet) throw new Error('Run Use simple layout first.');
+    if (sheet.getLastRow() >= 6) sheet.getRange(6,1,sheet.getLastRow()-5,4).clearContent();
+    if (!pair[1].length) return;
+    const end = pair[1].length + 5;
+    if (end > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(),end-sheet.getMaxRows());
+    sheet.getRange(6,1,pair[1].length,4).setValues(pair[1].map(row => row.map(v => typeof v === 'string' && /^[=+@'-]/.test(v) ? "'" + v : v)));
+    sheet.getRange(6,1,pair[1].length,1).setNumberFormat('dd mmm yyyy');
+    sheet.getRange(6,3,pair[1].length,1).setNumberFormat('"₹"#,##0.00');
+  });
+  PropertiesService.getScriptProperties().setProperty('SIMPLE_REFRESH_NEEDED', '0');
 }
 
 function showConnectionDetails() {
@@ -125,6 +246,13 @@ function doPost(event) {
     } else if (input.operation === 'sheets') {
       stage = 'sync';
       data = dispatch_(book, input);
+      const changed = input.method === 'POST' && (input.resource === '/values/Transactions!A2:T:clear' ||
+        (input.resource === '/values:batchUpdate' && input.body.data.some(d => /^(Transactions|Categories)!/.test(decodeURIComponent(d.range).replace(/'/g, '')))));
+      if (changed && properties.getProperty('SIMPLE_LAYOUT') === '1') {
+        properties.setProperty('SIMPLE_REFRESH_NEEDED', '1');
+        try { refreshSimplePages_(book); }
+        catch (_) { console.error('Simple pages need refresh. Use Expense Tracker > Refresh simple pages. Synced records are retained.'); }
+      }
     } else {
       throw new Error('Unsupported operation');
     }

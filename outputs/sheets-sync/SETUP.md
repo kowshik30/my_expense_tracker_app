@@ -4,6 +4,8 @@ Use the supplied APK, `My-Expense-Tracker-Template.xlsx`, and `Code.gs` together
 
 ## Updating an existing connected spreadsheet
 
+For the minimal four-page layout, use `../simple-sheets/Code.gs` and follow `../simple-sheets/SETUP.md`. Run `simplifyWorkbook` on your existing spreadsheet to add Daily Spend, Monthly Chart, Liabilities and Investments and hide the technical tabs without deleting sync data. Do not import the blank workbook over existing records.
+
 Keep your current spreadsheet and existing records. Replace its Apps Script Code.gs with the new supplied file, run setupTemplate once to add the six new supporting tabs, then choose Deploy → Manage deployments → Edit → New version → Deploy. Existing sheet rows and the private key are preserved. Keep the same /exec URL and key in the app. Do not import a blank workbook over your existing data. Synchronize now, then verify the existing transaction count and one new account/template record.
 
 ## 1. Import your template (new users only)
@@ -64,7 +66,7 @@ Gmail importing is separate and still needs Google OAuth configuration. SMS dete
 ## Troubleshooting
 
 - **Connection works but Synchronize now fails:** connector revision `2026-12-07.1` fixes URL-encoded ranges sent by the app, such as `A2%3AF`. Replace Code.gs with the latest supplied file, save, and deploy a New version using the existing deployment. No APK reinstall or key rotation is required.
-- **App says connector could not finish:** save the latest Code.gs, select `diagnoseSetup` in Apps Script and click Run. Inspect the Execution log. It reports configuration booleans and each known tab's header status without printing keys, spreadsheet IDs or financial rows. If `ready` is false, use the failed check to identify the problem. If `ready` is true, publish the saved code using Deploy → Manage deployments → Edit → New version → Deploy, then reconnect using that deployment's `/exec` URL. Merely saving code does not update a deployed web app. Opening the latest URL in a browser should show `connectorVersion: "2026-12-07.1"`. Never paste your private sync key into chat.
+- **App says connector could not finish:** save the latest Code.gs, select `diagnoseSetup` in Apps Script and click Run. Inspect the Execution log. It reports configuration booleans and each known tab's header status without printing keys, spreadsheet IDs or financial rows. If `ready` is false, use the failed check to identify the problem. If `ready` is true, publish the saved code using Deploy → Manage deployments → Edit → New version → Deploy, then reconnect using that deployment's `/exec` URL. Merely saving code does not update a deployed web app. Opening the latest URL in a browser should show `connectorVersion: "2026-12-07.2"`. Never paste your private sync key into chat.
 
 - **Old setup appears stuck or times out:** check the spreadsheet tab for the old key alert and close it. Replace Code.gs with the latest supplied file and rerun setupTemplate. The latest setup uses a non-blocking window and skips repeated formatting. Update an existing deployment to a new version afterward. No Android app update is required for this connector fix.
 
