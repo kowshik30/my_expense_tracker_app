@@ -290,3 +290,10 @@ All palette values are centralized in the FinanceColors theme extension in lib/c
 No financial data, ledger schema, budget rules, notification behaviour or Sheets connector changes are required. Appearance tests check both exact palettes, normal-text contrast, instant switching without recreating the application state, saved-theme persistence after closing/reopening the database, and unchanged transaction contents.
 
 Emerald downloads: [signed 1.4.0 APK](outputs/emerald-themes/My-Expense-Tracker-1.4.0.apk), [update package](outputs/emerald-themes/My-Expense-Tracker-Emerald.zip), and [theme gallery](artifacts/emerald-themes/index.html). Final validation: 167 tests passed, clean static analysis, Android switching walkthrough passed, existing signing certificate preserved.
+
+
+## Readability release — 1.4.1+13
+
+The approved text-readability changes are available in [the signed APK](outputs/readability-update/My-Expense-Tracker-1.4.1.apk). Descriptions and paragraph text have stronger contrast and more readable sizing/line spacing. Dates/chart labels are clearer; selected Appearance labels use neutral readable text while selection icons remain emerald. Theme text styles resolve consistently during refresh and transitions.
+
+The release build, version, signing certificate, non-debuggable flag, SMS permissions and SHA-256 checksum were verified. Unit tests and release installation checks were not rerun for this build, following the user's request. The changes were reviewed in the running debug app before building. Install over the existing app; no spreadsheet or data migration is required.

@@ -40,11 +40,18 @@ class AppearanceSection extends StatelessWidget {
                       vertical: 8,
                     ),
                     selected: selected == mode,
+                    selectedColor: colors.text,
+                    textColor: colors.text,
+                    subtitleTextStyle: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.secondaryText, height: 1.5),
                     selectedTileColor: colors.accent,
                     leading: Icon(
                       mode == 'Light'
                           ? Icons.light_mode_outlined
                           : Icons.dark_mode_outlined,
+                      color: selected == mode
+                          ? colors.primary
+                          : colors.secondaryText,
                     ),
                     title: Text('$mode Mode'),
                     subtitle: Text(

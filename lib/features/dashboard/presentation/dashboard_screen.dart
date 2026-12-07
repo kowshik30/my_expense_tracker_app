@@ -132,7 +132,7 @@ class _HomePageState extends State<HomePage> {
                   ? 'of ${Money.formatPaise(budget)} budget'
                   : 'Calendar month; salary-cycle budget is shown in Budgets',
               style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(fontSize: 13),
+                  ?.copyWith(fontSize: 14, color: scheme.onSurface),
             ),
           ],
         ),
@@ -188,13 +188,11 @@ class _HomePageState extends State<HomePage> {
                               : '',
                           style: TextStyle(
                             fontFamily: 'Manrope',
-                            fontSize: 9,
+                            fontSize: 11,
                             fontWeight: today
                                 ? FontWeight.w800
                                 : FontWeight.w500,
-                            color: today
-                                ? scheme.primary
-                                : scheme.onSurfaceVariant,
+                            color: today ? scheme.primary : scheme.onSurface,
                           ),
                         ),
                       );

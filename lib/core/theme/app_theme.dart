@@ -85,7 +85,7 @@ class FinanceColors extends ThemeExtension<FinanceColors> {
 }
 
 class AppTheme {
-  static const modernEmerald = FinanceColors(
+  static FinanceColors get modernEmerald => const FinanceColors(
     primary: Color(0xFF047857),
     secondary: Color(0xFF10B981),
     accent: Color(0xFFD1FAE5),
@@ -98,7 +98,7 @@ class AppTheme {
     warning: Color(0xFFB45309),
     border: Color(0xFFE2E8F0),
   );
-  static const midnightEmerald = FinanceColors(
+  static FinanceColors get midnightEmerald => const FinanceColors(
     primary: Color(0xFF34D399),
     secondary: Color(0xFF10B981),
     accent: Color(0xFF064E3B),
@@ -162,52 +162,56 @@ class AppTheme {
       scaffoldBackgroundColor: colors.background,
       extensions: [colors],
     );
+    final readableText = base.textTheme.apply(
+      bodyColor: colors.text,
+      displayColor: colors.text,
+    );
     return base.copyWith(
-      textTheme: base.textTheme.copyWith(
-        headlineLarge: base.textTheme.headlineLarge?.copyWith(
+      textTheme: readableText.copyWith(
+        headlineLarge: readableText.headlineLarge?.copyWith(
           fontWeight: FontWeight.w800,
           letterSpacing: -1.4,
         ),
-        headlineMedium: base.textTheme.headlineMedium?.copyWith(
+        headlineMedium: readableText.headlineMedium?.copyWith(
           fontWeight: FontWeight.w800,
           letterSpacing: -1,
         ),
-        titleLarge: base.textTheme.titleLarge?.copyWith(
+        titleLarge: readableText.titleLarge?.copyWith(
           fontSize: 22,
           fontWeight: FontWeight.w800,
           letterSpacing: -.6,
         ),
-        titleMedium: base.textTheme.titleMedium?.copyWith(
+        titleMedium: readableText.titleMedium?.copyWith(
           fontWeight: FontWeight.w700,
           letterSpacing: -.3,
         ),
-        bodyLarge: base.textTheme.bodyLarge?.copyWith(
+        bodyLarge: readableText.bodyLarge?.copyWith(
           fontSize: 16,
           height: 1.6,
           letterSpacing: .15,
           color: colors.text,
         ),
-        bodyMedium: base.textTheme.bodyMedium?.copyWith(
+        bodyMedium: readableText.bodyMedium?.copyWith(
           fontSize: 16,
           height: 1.55,
           letterSpacing: .15,
           color: colors.text,
         ),
-        bodySmall: base.textTheme.bodySmall?.copyWith(
+        bodySmall: readableText.bodySmall?.copyWith(
           fontSize: 14,
           height: 1.55,
           letterSpacing: .15,
           color: colors.text,
         ),
-        labelLarge: base.textTheme.labelLarge?.copyWith(
+        labelLarge: readableText.labelLarge?.copyWith(
           color: colors.text,
           height: 1.4,
         ),
-        labelMedium: base.textTheme.labelMedium?.copyWith(
+        labelMedium: readableText.labelMedium?.copyWith(
           color: colors.secondaryText,
           height: 1.4,
         ),
-        labelSmall: base.textTheme.labelSmall?.copyWith(
+        labelSmall: readableText.labelSmall?.copyWith(
           color: colors.secondaryText,
           height: 1.4,
         ),
@@ -215,14 +219,12 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         textColor: colors.text,
         iconColor: colors.secondaryText,
-        titleTextStyle: TextStyle(
-          fontFamily: 'Manrope',
+        titleTextStyle: readableText.bodyLarge?.copyWith(
           fontSize: 16,
           height: 1.45,
           color: colors.text,
         ),
-        subtitleTextStyle: TextStyle(
-          fontFamily: 'Manrope',
+        subtitleTextStyle: readableText.bodySmall?.copyWith(
           fontSize: 14,
           height: 1.55,
           color: colors.secondaryText,

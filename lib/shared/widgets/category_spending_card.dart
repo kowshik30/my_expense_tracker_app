@@ -130,7 +130,7 @@ class CategorySpendingCard extends StatelessWidget {
                           'TOTAL SPENT',
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.2,
                           ),
@@ -165,7 +165,11 @@ class CategorySpendingCard extends StatelessWidget {
                   child: Text(
                     emptyMessage,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontSize: 14,
+                      height: 1.6,
+                    ),
                   ),
                 ),
               ),

@@ -9,7 +9,8 @@ This is the single project-level agent guide for **My Expense Tracker**. Read it
 - Application interface and reports are **English**. Notification language is independent. Currency is **INR**, stored as integer **paise**. Calendar calculations use **Asia/Kolkata** through the existing date helpers.
 - Preserve production Android ID `com.example.my_expense_tracker` and the existing signing identity. Debug builds use `.preview`.
 - Baseline as of 7 December 2026: **1.4.0+12**, 167 passing unit/widget tests, clean static analysis, twelve Emerald UI captures and verified instant/persisted appearance selection. This is historical evidence, not a substitute for checking later changes.
-- Latest baseline APK/package: `outputs/emerald-themes/`. Screenshots: `artifacts/emerald-themes/index.html`. Earlier README sections describe older releases; use current source and the latest release sections when they differ.
+- Latest release: **1.4.1+13**, reviewed readability fixes. Build/signature/permissions/checksum verified; unit tests were not rerun per user request. APK: `outputs/readability-update/My-Expense-Tracker-1.4.1.apk`.
+- Earlier Emerald baseline package: `outputs/emerald-themes/`. Screenshots: `artifacts/emerald-themes/index.html`. Earlier README sections describe older releases; use current source and the latest release sections when they differ.
 
 ## Navigation and visual rules
 

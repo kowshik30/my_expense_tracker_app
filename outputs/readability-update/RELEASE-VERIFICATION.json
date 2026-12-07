@@ -1,0 +1,15 @@
+{
+  "version": "1.4.1+13",
+  "applicationId": "com.example.my_expense_tracker",
+  "releaseSigned": true,
+  "signingCertificateSha256": "c0e9a0bf885ca0e7864163c7d8b05831f18f2afe0a60fa0078a99b0325c57995",
+  "existingSigningIdentityPreserved": true,
+  "debuggable": false,
+  "smsPermissions": true,
+  "microphonePermission": false,
+  "apkSha256": "06ecb5a9c08ed5ee7aeb50de6eed170cda85aa5d892db59cd682db491560a986",
+  "unitTestsRun": false,
+  "unitTestsNote": "Not rerun, per user request. Prior 1.4.0 tests are historical evidence only.",
+  "uiReview": "Readability changes were reviewed in the running debug app before this build.",
+  "releaseInstallTestRun": false
+}
