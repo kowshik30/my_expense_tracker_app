@@ -33,7 +33,7 @@ The current design has two selectable themes, centralized in `lib/core/theme/app
 | Background | `#F8FAFC` | `#0F172A` |
 | Cards / surfaces | `#FFFFFF` | `#1E293B` |
 | Primary text | `#0F172A` | `#F8FAFC` |
-| Secondary text | `#64748B` | `#94A3B8` |
+| Secondary text | `#334155` | `#CBD5E1` |
 | Expenses | `#DC2626` | `#F87171` |
 | Warning | `#B45309` | `#FBBF24` |
 | Borders | `#E2E8F0` | `#334155` |
@@ -104,7 +104,11 @@ Inspect existing callers before adding parallel implementations. Some feature di
 
 ## Validation workflow
 
-Run checks appropriate to the change. Documentation-only changes do not need an app rebuild. Format changed Dart files and run targeted tests; run the full suite and static analysis for broader app/release changes.
+Current user review workflow: for visual/theme adjustments, make the change and hot reload the existing debug app for review. Do not run unit tests or build/package an APK automatically for each iteration. Wait for the user's approval or request before tests/release builds. Do not bump versions or replace release artifacts during this review phase. A Flutter debug session can be hot reloaded with SIGUSR1; identify the correct running process/device first.
+
+Readability: use WCAG 2.2 contrast guidance (AA normal text at least 4.5:1; target at least 7:1 for reading text). Paragraph text is 16 logical pixels with about 1.55–1.6 line height; supporting descriptions are at least 14 with 1.55 line height. Keep full-opacity text, wrapping and system text scaling; avoid faint grey or small dense paragraphs. Semantic state colours must retain readable contrast against their actual background.
+
+When testing is requested/approved, run checks appropriate to the change. Documentation-only changes do not need an app rebuild. Format changed Dart files, and keep existing test expectations aligned with intentional palette updates.
 
 ```sh
 flutter pub get

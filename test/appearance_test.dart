@@ -34,7 +34,7 @@ void main() {
           0xFFF8FAFC,
           0xFFFFFFFF,
           0xFF0F172A,
-          0xFF64748B,
+          0xFF334155,
           0xFF047857,
           0xFFDC2626,
           0xFFB45309,
@@ -50,7 +50,7 @@ void main() {
           0xFF0F172A,
           0xFF1E293B,
           0xFFF8FAFC,
-          0xFF94A3B8,
+          0xFFCBD5E1,
           0xFF34D399,
           0xFFF87171,
           0xFFFBBF24,
@@ -187,7 +187,7 @@ void main() {
     expect(theme.colorScheme.primary, const Color(0xFF047857));
     expect(theme.colorScheme.onPrimary, Colors.white);
     expect(theme.colorScheme.onSurface, const Color(0xFF0F172A));
-    expect(theme.colorScheme.onSurfaceVariant, const Color(0xFF64748B));
+    expect(theme.colorScheme.onSurfaceVariant, const Color(0xFF334155));
     expect(
       theme.progressIndicatorTheme.linearTrackColor,
       const Color(0xFFD1FAE5),

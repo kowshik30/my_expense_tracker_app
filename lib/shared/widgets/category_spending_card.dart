@@ -181,7 +181,7 @@ class CategorySpendingCard extends StatelessWidget {
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final stacked =
-                          constraints.maxWidth < 300 ||
+                          constraints.maxWidth < 340 ||
                           MediaQuery.textScalerOf(context).scale(1) > 1.25;
                       final amount =
                           '${Money.formatPaise(categories[i].value)}${showPercentages ? ' · ${(categories[i].value * 100 / categories.fold<int>(0, (sum, item) => sum + item.value)).toStringAsFixed(1)}%' : ''}';
@@ -204,7 +204,7 @@ class CategorySpendingCard extends StatelessWidget {
                                   categoryNames[categories[i].key] ??
                                       categories[i].key,
                                   style: const TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -226,7 +226,7 @@ class CategorySpendingCard extends StatelessWidget {
                             Text(
                               amount,
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
