@@ -612,14 +612,6 @@ class NotificationService {
         continue;
       }
       {
-        final recent = List<int>.from(
-          store.settings['recentMessages'] as List? ?? [],
-        );
-        final choices = List.generate(
-          15,
-          (i) => i,
-        ).where((i) => !recent.contains(i)).toList();
-        final variants = choices[Random().nextInt(choices.length)];
         final copy = RomanNotifications.compose(
           overLimitExpense
               ? 'expense_over_limit'
@@ -654,9 +646,7 @@ class NotificationService {
         await show(
           store,
           Random().nextInt(1 << 30),
-          p.key.startsWith('day:')
-              ? 'Daily budget · ${threshold > 100 ? 'limit crossed' : '$threshold% reached'}'
-              : 'Budget · ${threshold > 100 ? 'limit crossed' : '$threshold% reached'}',
+          copy.title,
           copy.body,
           payload: 'home',
         );
@@ -672,16 +662,16 @@ class NotificationService {
           }, queue: false);
         }
         await store.updateSettings({
+          'budgetDialogueRecentIds': RomanNotifications.rememberBudgetDialogue(
+            store.settings,
+            copy,
+          ),
           'notificationRecentIds': [
             ...List<String>.from(
               store.settings['notificationRecentIds'] as List? ?? [],
             ),
             copy.id,
           ].reversed.take(30).toList().reversed.toList(),
-          'recentMessages': [
-            ...recent,
-            variants,
-          ].reversed.take(5).toList().reversed.toList(),
         });
       }
     }

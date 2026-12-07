@@ -1,0 +1,41 @@
+{
+  "postedNotifications": 10,
+  "languages": [
+    {
+      "language": "en",
+      "verifiedAndroidBodies": [
+        "Your wallet did not sign up to sponsor every passing thought.",
+        "Let your money settle down before sending it on another adventure."
+      ]
+    },
+    {
+      "language": "ta_latn",
+      "verifiedAndroidBodies": [
+        "Un cart-ku diet plan podalaama da?",
+        "Un savings plan innum trailer-laye nikkudhu da!"
+      ]
+    },
+    {
+      "language": "kn_latn",
+      "verifiedAndroidBodies": [
+        "Ninna budget rubber band alla, ishtu eleyabeda!",
+        "Ninna wallet silent mode alli altha ide!"
+      ]
+    },
+    {
+      "language": "hi_latn",
+      "verifiedAndroidBodies": [
+        "Kharch karna Olympic khel nahi hai mere champion!",
+        "UPI PIN ko bhi tera chehra bhoolne ka mauka de!"
+      ]
+    },
+    {
+      "language": "te_latn",
+      "verifiedAndroidBodies": [
+        "Budget cricket bat kaadu, prathi ball ki six kottaku!",
+        "Nee calculator kuda tea break adugutondi!"
+      ]
+    }
+  ],
+  "scope": "Isolated preview app; synthetic in-memory ledger; real Android notification service"
+}

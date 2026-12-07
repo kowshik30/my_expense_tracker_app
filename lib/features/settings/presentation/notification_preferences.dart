@@ -145,19 +145,32 @@ class _NotificationPreferencesPageState
           spacing: 8,
           children: [
             OutlinedButton(
-              onPressed: () => setState(() {}),
+              onPressed: () => perform(context, () async {
+                await store.updateSettings({
+                  'budgetDialogueRecentIds':
+                      RomanNotifications.rememberBudgetDialogue(s, copy),
+                });
+                if (mounted) setState(() {});
+              }),
               child: const Text('Preview Notification'),
             ),
             FilledButton(
-              onPressed: () => perform(
-                context,
-                () => scope.notifications.show(
+              onPressed: () => perform(context, () async {
+                await scope.notifications.show(
                   store,
                   9021,
                   copy.title,
                   copy.body,
-                ),
-              ),
+                );
+                await store.updateSettings({
+                  'budgetDialogueRecentIds':
+                      RomanNotifications.rememberBudgetDialogue(
+                        store.settings,
+                        copy,
+                      ),
+                });
+                if (mounted) setState(() {});
+              }),
               child: const Text('Send Test Notification'),
             ),
           ],

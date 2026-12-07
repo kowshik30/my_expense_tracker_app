@@ -289,6 +289,7 @@ const additionalFrames={
 tones.push('Friendly','Friendly','Motivational','Professional');
 for(const language of languages) frames[language].push(...additionalFrames[language]);
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const budgetDialogues=JSON.parse(await fs.readFile(path.join(root,'tools/notification_catalog/budget_dialogues.json'),'utf8'));
 await fs.mkdir(path.join(root,'assets/notifications'),{recursive:true});
 for(const [li,language] of languages.entries()) {
  const templates=[];
@@ -296,6 +297,14 @@ for(const [li,language] of languages.entries()) {
   const message=frames[language][variant].replace('{fact}',facts[li]);
   templates.push({id:`${language}.${event}.${variant+1}`,language,personality:tones[variant],event,severity,title,message,
    placeholders:[...message.matchAll(/\{([A-Za-z]+)\}/g)].map(m=>m[1]),emoji:severity==='positive'?'🎉':'',enabled:true,
+   reviewStatus:language==='en'?'authored':'native_speaker_review_required'});
+ }
+ const dialogues=budgetDialogues[language];
+ if(dialogues.length!==50 || new Set(dialogues).size!==50) throw Error(`Expected 50 different ${language} dialogues`);
+ for(const [index,message] of dialogues.entries()) {
+  if(!/^[\x20-\x7e]+$/.test(message) || /[{}]/.test(message)) throw Error('Dialogue must be complete Roman-script text');
+  templates.push({id:`${language}.budget_dialogue.${index+1}`,language,personality:'Funny',event:'budget_dialogue',severity:'warning',
+   title:'My Expense Tracker',message,placeholders:[],emoji:'',enabled:true,
    reviewStatus:language==='en'?'authored':'native_speaker_review_required'});
  }
  if(templates.length<200 || new Set(templates.map(t=>t.message.toLowerCase().replace(/[^a-z0-9{}]/g,''))).size!==templates.length) throw Error('Invalid catalog');

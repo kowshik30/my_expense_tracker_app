@@ -27,6 +27,21 @@ class NotificationCopy {
 }
 
 class RomanNotifications {
+  // Complete, independently stored copy shared across spending events so a
+  // threshold change cannot repeat the same joke under a different event ID.
+  static const budgetDialogueEvents = {
+    'budget_dialogue',
+    'daily_approaching',
+    'daily_exceeded',
+    'expense_over_limit',
+    'monthly_approaching',
+    'monthly_exceeded',
+    'category_alert',
+    'food',
+    'snack',
+    'shopping',
+    'transport',
+  };
   static final templates = <Map<String, dynamic>>[];
   static Future<void>? _loading;
   static Future<void> load() => _loading ??= _load().catchError((Object e) {
@@ -111,6 +126,48 @@ class RomanNotifications {
               .where((l) => notificationLanguages.containsKey(l) && l != 'mix')
               .toList();
       language = choices.isEmpty ? 'en' : choices[rng.nextInt(choices.length)];
+    }
+    if (budgetDialogueEvents.contains(event)) {
+      var pool = templates
+          .where(
+            (t) =>
+                t['event'] == 'budget_dialogue' &&
+                t['language'] == language &&
+                t['enabled'] == true,
+          )
+          .toList();
+      if (pool.isEmpty) {
+        language = 'en';
+        pool = templates
+            .where(
+              (t) =>
+                  t['event'] == 'budget_dialogue' &&
+                  t['language'] == language &&
+                  t['enabled'] == true,
+            )
+            .toList();
+      }
+      if (pool.isNotEmpty) {
+        final saved =
+            (settings['budgetDialogueRecentIds'] as Map?)?[language] as List? ??
+            [];
+        final ids = pool.map((t) => t['id']).toSet();
+        final history = [
+          ...saved,
+          ...recent,
+        ].where((id) => ids.contains(id)).toList();
+        // Keep one choice available even after the entire pool has been used.
+        // A 50-line pool therefore never repeats within the last 49 alerts.
+        final excluded = history.reversed.toSet().take(pool.length - 1).toSet();
+        final fresh = pool.where((t) => !excluded.contains(t['id'])).toList();
+        final chosen = fresh[rng.nextInt(fresh.length)];
+        return NotificationCopy(
+          chosen['id'] as String,
+          language,
+          'My Expense Tracker',
+          chosen['message'] as String,
+        );
+      }
     }
     final personality =
         settings['notificationPersonality'] as String? ?? 'Friendly';
@@ -197,6 +254,22 @@ class RomanNotifications {
       t['title'] as String,
       body,
     );
+  }
+
+  static Map<String, dynamic> rememberBudgetDialogue(
+    Map<String, dynamic> settings,
+    NotificationCopy copy,
+  ) {
+    final history = Map<String, dynamic>.from(
+      settings['budgetDialogueRecentIds'] as Map? ?? {},
+    );
+    if (copy.id.contains('.budget_dialogue.')) {
+      history[copy.language] = [
+        ...List<String>.from(history[copy.language] as List? ?? []),
+        copy.id,
+      ].reversed.take(49).toList().reversed.toList();
+    }
+    return history;
   }
 
   static bool quiet(

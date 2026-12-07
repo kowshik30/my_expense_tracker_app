@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:my_expense_tracker/core/database/app_database.dart';
@@ -6,9 +7,13 @@ import 'package:my_expense_tracker/shared/repositories/ledger_store.dart';
 import 'package:my_expense_tracker/shared/models/models.dart';
 import 'package:my_expense_tracker/core/services/notifications.dart';
 import 'package:my_expense_tracker/core/notifications/roman_notifications.dart';
+import 'package:my_expense_tracker/core/services/google_service.dart';
+import 'package:my_expense_tracker/shared/widgets/common.dart';
+import 'package:my_expense_tracker/features/settings/presentation/notification_preferences.dart';
 
 class CapturingNotifications extends NotificationService {
   final messages = <String>[];
+  final titles = <String>[];
   final payloads = <String?>[];
   bool allowed = true;
   @override
@@ -26,6 +31,7 @@ class CapturingNotifications extends NotificationService {
     bool approval = false,
   }) async {
     messages.add(body);
+    titles.add(title);
     payloads.add(payload);
   }
 }
@@ -43,6 +49,86 @@ void main() {
     service = CapturingNotifications();
   });
   tearDown(() => store.dispose());
+  testWidgets(
+    'preview and repeated test notifications advance the funny dialogue',
+    (tester) async {
+      final google = GoogleService(store);
+      addTearDown(google.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LedgerScope(
+            store: store,
+            google: google,
+            notifications: service,
+            child: const NotificationPreferencesPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Send Test Notification'),
+        200,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send Test Notification'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send Test Notification'));
+      await tester.pumpAndSettle();
+      expect(service.messages.length, 2);
+      expect(service.messages.first, isNot(service.messages.last));
+      final history =
+          (store.settings['budgetDialogueRecentIds'] as Map).values.single
+              as List;
+      expect(history.length, 2);
+      await tester.tap(find.text('Preview Notification'));
+      await tester.pumpAndSettle();
+      expect(
+        ((store.settings['budgetDialogueRecentIds'] as Map).values.single
+                as List)
+            .length,
+        3,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  test('55 overspending alerts use full funny pool with no decorations across service reload', () async {
+    final at = DateTime(2026, 12, 7, 12);
+    await store.updateSettings({
+      'notificationLanguage': 'ta_latn',
+      'notificationPersonality': 'Friendly',
+      'monthlyBudgetAlerts': false,
+      'notificationEmojis': true,
+    });
+    final bodies = <String>[];
+    final pool = RomanNotifications.templates.where(
+      (t) => t['language'] == 'ta_latn' && t['event'] == 'budget_dialogue',
+    );
+    for (var i = 0; i < 55; i++) {
+      if (i == 25) {
+        await store.reload();
+        service = CapturingNotifications();
+      }
+      final entry = Entry(id: 'joke-$i', amount: 110001, date: at);
+      await store.save(entry);
+      await service.checkBudgets(store, expense: entry, at: at);
+      final body = service.messages.last;
+      expect(pool.map((t) => t['message']), contains(body));
+      expect(service.titles.last, 'My Expense Tracker');
+      expect(bodies.reversed.take(49), isNot(contains(body)));
+      bodies.add(body);
+    }
+    expect(bodies.take(50).toSet().length, 50);
+    expect(
+      (store.settings['budgetDialogueRecentIds'] as Map)['ta_latn'],
+      hasLength(49),
+    );
+  });
   test(
     'a zero adaptive allowance still warns for each newly confirmed expense',
     () async {

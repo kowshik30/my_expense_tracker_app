@@ -255,3 +255,14 @@ The Sheets schema has twenty data tabs. Existing users must update and redeploy 
 Final automated checks: 153 unit/widget tests, connector contract tests, Android integration screens and synthetic 1k/10k/50k measurements. Debug emulator measurements are not physical-device release benchmarks. Live Google/Gmail authorization, quotas and sync require the user's deployed configuration. Regional templates are explicitly flagged for native-speaker review. The production target is lib/main.dart; synthetic ledgers run only through integration-test targets.
 
 Final downloads: [signed APK](outputs/final-upgrade/My-Expense-Tracker-1.2.0.apk) and [complete package](outputs/final-upgrade/My-Expense-Tracker-Final-Package.zip). Signature, SMS permissions, non-debuggable flag and checksums are verified. The release installs with adb install -r over the previous emulator application and launches successfully.
+
+
+## Funny spending dialogues — 1.2.1+10
+
+Spending alerts now select directly from 50 complete funny dialogues in each of English, Romanized Tamil, Kannada, Hindi and Telugu (250 new lines). They do not translate an English message at runtime or wrap a dialogue with an event prefix, advice suffix, amount summary or emoji. The app name remains the notification title. Payment reminders and transaction approvals retain their required details.
+
+Daily, monthly and category spending alerts share each language's dialogue pool. Recent dialogue IDs are saved per language; the last 49 selections are excluded from the 50-line pool, including after reopening the app. Random Mix selects from the chosen language's own stored text. Preview and Send Test Notification also advance the selection. These spending alerts use funny copy regardless of the general personality setting; that setting continues to control other notification events. Regional text remains flagged for native-speaker review.
+
+Catalog total: 2,285 templates, including 50 standalone spending dialogues per language. The original integration-test performance results under artifacts/final-upgrade remain measurements of 1.2.0, not new 1.2.1 benchmarks.
+
+Notification update downloads: [signed 1.2.1 APK](outputs/notification-update/My-Expense-Tracker-1.2.1.apk) and [update package with all dialogues and checksums](outputs/notification-update/My-Expense-Tracker-Notification-Update.zip). Validation: 157 unit/widget tests, clean analysis, ten real Android notification bodies verified, matching release signature and successful emulator upgrade installation/launch. No Sheets connector change is needed for 1.2.1.

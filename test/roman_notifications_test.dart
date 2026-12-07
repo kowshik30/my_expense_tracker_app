@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,7 +70,7 @@ void main() {
     }
   });
   test('missing data falls back safely; mix respects selected languages', () {
-    final missing = RomanNotifications.compose('daily_exceeded', {
+    final missing = RomanNotifications.compose('subscription', {
       'notificationLanguage': 'kn_latn',
     });
     expect(missing.language, 'en');
@@ -86,6 +87,64 @@ void main() {
         random: Random(i),
       );
       expect(['kn_latn', 'hi_latn'], contains(copy.language));
+    }
+  });
+  test('each language rotates 50 complete funny dialogues across budget events and restarts', () {
+    for (final language in notificationLanguages.keys.where(
+      (l) => l != 'mix',
+    )) {
+      final pool = RomanNotifications.templates
+          .where(
+            (t) => t['language'] == language && t['event'] == 'budget_dialogue',
+          )
+          .toList();
+      expect(pool.length, 50);
+      expect(pool.map((t) => t['message']).toSet().length, 50);
+      var settings = <String, dynamic>{
+        'notificationLanguage': language,
+        'notificationPersonality': 'Professional',
+        'notificationEmojis': true,
+      };
+      final used = <String>[];
+      for (var i = 0; i < 125; i++) {
+        final copy = RomanNotifications.compose(
+          [
+            'daily_approaching',
+            'daily_exceeded',
+            'expense_over_limit',
+            'monthly_exceeded',
+            'food',
+          ][i % 5],
+          settings,
+          random: Random(i),
+        );
+        expect(copy.language, language);
+        expect(copy.title, 'My Expense Tracker');
+        expect(pool.map((t) => t['message']), contains(copy.body));
+        expect(used.reversed.take(49), isNot(contains(copy.id)));
+        used.add(copy.id);
+        settings['budgetDialogueRecentIds'] =
+            RomanNotifications.rememberBudgetDialogue(settings, copy);
+        // Persistence through a fresh decoded settings object, with no in-memory cache.
+        settings = Map<String, dynamic>.from(
+          jsonDecode(jsonEncode(settings)) as Map,
+        );
+      }
+      expect(used.take(50).toSet().length, 50);
+    }
+  });
+  test('Random Mix uses each selected language own dialogue pool', () {
+    for (var i = 0; i < 50; i++) {
+      final copy = RomanNotifications.compose('expense_over_limit', {
+        'notificationLanguage': 'mix',
+        'notificationMix': ['ta_latn', 'hi_latn'],
+      }, random: Random(i));
+      expect(['ta_latn', 'hi_latn'], contains(copy.language));
+      final authored = RomanNotifications.templates.singleWhere(
+        (t) => t['id'] == copy.id,
+      );
+      expect(authored['language'], copy.language);
+      expect(copy.body, authored['message']);
     }
   });
   test('quiet hours handle overnight and urgent exceptions', () {
